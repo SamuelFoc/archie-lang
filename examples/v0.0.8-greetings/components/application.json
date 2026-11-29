@@ -1,0 +1,19 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Greet the user.",
+    "dependencies": [{"name": "greeter", "target": "greeter"}],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [{"name": "name", "type": "String"}],
+            "returns": "String",
+            "description": "Call greeter.greet with the supplied name and return its result unchanged."
+        },
+        {
+            "name": "title",
+            "returns": "String",
+            "description": "Call greeter.banner and return its result unchanged."
+        }
+    ]
+}

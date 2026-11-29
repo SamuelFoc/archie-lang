@@ -12,6 +12,10 @@ const build: Build = {
     created_at: "2026-11-29T00:00:00Z", provider: "demo", model: null, reasoning_effort: null,
     provider_calls: 1, target: "python", root_component: "application", entry_method: "run",
     entry_parameters: [], entry_returns: "String", dataclasses: [],
+    source_hash: "abc", file_hashes: {}, method_keys: {},
+    statistics: { generated: 1, cached: 0, provider_calls: 1, failed: 0, duration_ms: 5 },
+    compiler_version: "0.0.8", prompt_version: "6",
+    
     files: ["archie_main.py", "components/__init__.py", "components/application.py"],
   },
   sources: {

@@ -4,6 +4,7 @@
 <builds root>/<build id>/src/*.py        generated source
 """
 
+import hashlib
 import re
 import uuid
 from datetime import UTC
@@ -23,7 +24,19 @@ class BuildNotFoundError(LookupError):
     pass
 
 
+class BuildStatistics(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    generated: int = 0  # Methods implemented by the provider.
+    cached: int = 0  # Methods reused from the cache.
+    provider_calls: int = 0
+    failed: int = 0
+    duration_ms: int = 0
+
+
 class BuildManifest(BaseModel):
+    """Immutable record of a successful build."""
+
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     id: str
@@ -43,6 +56,13 @@ class BuildManifest(BaseModel):
     # input forms without the project source.
     dataclasses: list["DataclassShape"] = []
     files: list[str]
+    # Layer 8: reproducibility and incremental compilation.
+    source_hash: str = ""  # Of the source snapshot (see source_hash()).
+    file_hashes: dict[str, str] = {}  # Generated file -> SHA-256.
+    method_keys: dict[str, str] = {}  # "Owner.method" -> implementation cache key.
+    statistics: BuildStatistics = BuildStatistics()
+    compiler_version: str = ""
+    prompt_version: str = ""
 
 
 class DataclassShape(BaseModel):
@@ -78,6 +98,10 @@ class BuildStore:
             id=uuid.uuid4().hex,
             created_at=datetime.now(UTC),
             files=sorted(files),
+            file_hashes={
+                name: hashlib.sha256(content.encode()).hexdigest()
+                for name, content in sorted(files.items())
+            },
             **manifest_fields,
         )
         path = self._path(manifest.id)
@@ -94,6 +118,21 @@ class BuildStore:
             manifest.model_dump_json(indent=2) + "\n", encoding="utf-8"
         )
         return Build(manifest=manifest, sources=files)
+
+    def list(self, project_id: str) -> list[BuildManifest]:
+        """Successful builds of a project, newest first."""
+        manifests = []
+        if self.root.is_dir():
+            for path in self.root.iterdir():
+                try:
+                    manifest = BuildManifest.model_validate_json(
+                        (path / "manifest.json").read_text(encoding="utf-8")
+                    )
+                except (OSError, ValueError):
+                    continue  # Incomplete or unreadable build.
+                if manifest.project_id == project_id:
+                    manifests.append(manifest)
+        return sorted(manifests, key=lambda m: m.created_at, reverse=True)
 
     def get(self, build_id: str) -> Build:
         path = self._path(build_id)

@@ -22,6 +22,20 @@ def _write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def source_hash(project: Project) -> str:
+    """SHA-256 of the program source, ignoring editor metadata (folders)."""
+    import hashlib
+    import json
+
+    data = project.model_dump(mode="json")
+    data.pop("folders", None)
+    for kind in ("components", "dataclasses", "interfaces"):
+        for item in data.get(kind, []):
+            item.pop("folder", None)
+    blob = json.dumps(data, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
 class ProjectStorage:
     """Load and save a single project directory (manifest + component files)."""
 

@@ -9,6 +9,9 @@ interface SettingsMenuProps {
   disabled: boolean;
   onProvider: (name: string) => void;
   onReasoningEffort: (effort: string | null) => void;
+  /** Ignore cached implementations in the next builds. */
+  regenerate?: boolean;
+  onRegenerate?: (value: boolean) => void;
 }
 
 /** ⚙ button with a popover for build settings (provider, reasoning). */
@@ -19,6 +22,8 @@ export function SettingsMenu({
   disabled,
   onProvider,
   onReasoningEffort,
+  regenerate = false,
+  onRegenerate,
 }: SettingsMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -102,6 +107,21 @@ export function SettingsMenu({
                   </option>
                 ))}
               </select>
+            </label>
+          )}
+          {onRegenerate && (
+            <label className="checkbox-field">
+              <input
+                type="checkbox"
+                aria-label="Regenerate all methods"
+                checked={regenerate}
+                disabled={disabled}
+                onChange={(e) => onRegenerate(e.target.checked)}
+              />
+              <span>
+                Regenerate all methods
+                <span className="muted"> (ignore the cache)</span>
+              </span>
             </label>
           )}
         </div>

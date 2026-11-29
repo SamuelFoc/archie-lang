@@ -21,6 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 class Settings:
     workspace: Path
     builds: Path
+    cache: Path
     runtime_image: str
     run_timeout: float
     max_attempts: int
@@ -49,6 +50,7 @@ def settings(workspace: Path | None = None, builds: Path | None = None) -> Setti
         workspace=workspace,
         # Dot-prefixed, so it can never collide with a project ID.
         builds=builds or _path("ARCHIE_BUILDS", workspace / ".builds"),
+        cache=_path("ARCHIE_CACHE", workspace / ".cache"),
         runtime_image=os.environ.get("ARCHIE_RUNTIME_IMAGE", "python:3.13-slim"),
         run_timeout=float(os.environ.get("ARCHIE_RUN_TIMEOUT", "10")),
         max_attempts=int(os.environ.get("ARCHIE_MAX_ATTEMPTS", "3")),

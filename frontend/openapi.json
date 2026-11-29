@@ -137,13 +137,24 @@
               }
             ],
             "title": "Reasoning Effort"
+          },
+          "regenerate": {
+            "default": false,
+            "title": "Regenerate",
+            "type": "boolean"
           }
         },
         "title": "BuildIn",
         "type": "object"
       },
       "BuildManifest": {
+        "description": "Immutable record of a successful build.",
         "properties": {
+          "compiler_version": {
+            "default": "",
+            "title": "Compiler Version",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -172,6 +183,14 @@
             "title": "Entry Returns",
             "type": "string"
           },
+          "file_hashes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "File Hashes",
+            "type": "object"
+          },
           "files": {
             "items": {
               "type": "string"
@@ -182,6 +201,14 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "method_keys": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Method Keys",
+            "type": "object"
           },
           "model": {
             "anyOf": [
@@ -200,6 +227,11 @@
           },
           "project_name": {
             "title": "Project Name",
+            "type": "string"
+          },
+          "prompt_version": {
+            "default": "",
+            "title": "Prompt Version",
             "type": "string"
           },
           "provider": {
@@ -226,6 +258,21 @@
             "title": "Root Component",
             "type": "string"
           },
+          "source_hash": {
+            "default": "",
+            "title": "Source Hash",
+            "type": "string"
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/BuildStatistics",
+            "default": {
+              "cached": 0,
+              "duration_ms": 0,
+              "failed": 0,
+              "generated": 0,
+              "provider_calls": 0
+            }
+          },
           "target": {
             "title": "Target",
             "type": "string"
@@ -246,7 +293,13 @@
           "entry_parameters",
           "entry_returns",
           "dataclasses",
-          "files"
+          "files",
+          "source_hash",
+          "file_hashes",
+          "method_keys",
+          "statistics",
+          "compiler_version",
+          "prompt_version"
         ],
         "title": "BuildManifest",
         "type": "object"
@@ -281,6 +334,44 @@
           "build"
         ],
         "title": "BuildOut",
+        "type": "object"
+      },
+      "BuildStatistics": {
+        "properties": {
+          "cached": {
+            "default": 0,
+            "title": "Cached",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "default": 0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "generated": {
+            "default": 0,
+            "title": "Generated",
+            "type": "integer"
+          },
+          "provider_calls": {
+            "default": 0,
+            "title": "Provider Calls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generated",
+          "cached",
+          "provider_calls",
+          "failed",
+          "duration_ms"
+        ],
+        "title": "BuildStatistics",
         "type": "object"
       },
       "Component-Input": {
@@ -1424,11 +1515,17 @@
           },
           "project": {
             "$ref": "#/components/schemas/Project-Output"
+          },
+          "source_hash": {
+            "default": "",
+            "title": "Source Hash",
+            "type": "string"
           }
         },
         "required": [
           "id",
-          "project"
+          "project",
+          "source_hash"
         ],
         "title": "ProjectOut",
         "type": "object"
@@ -1842,7 +1939,7 @@
   },
   "info": {
     "title": "Archie",
-    "version": "0.0.7"
+    "version": "0.0.8"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2247,6 +2344,48 @@
       }
     },
     "/projects/{project_id}/builds": {
+      "get": {
+        "description": "Previous successful builds, newest first; all remain runnable.",
+        "operationId": "list_builds_projects__project_id__builds_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BuildManifest"
+                  },
+                  "title": "Response List Builds Projects  Project Id  Builds Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Builds"
+      },
       "post": {
         "description": "Start an asynchronous build of the saved project (snapshot taken now).",
         "operationId": "start_build_projects__project_id__builds_post",

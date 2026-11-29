@@ -44,3 +44,17 @@ describe("applyEvent", () => {
     expect(applyEvent(started, ev("something_new", {}))).toBe(started);
   });
 });
+
+describe("Layer 8 console", () => {
+  it("marks cached methods and records totals", () => {
+    const where = { component: "Greeter", method: "greet" };
+    const state = [
+      ev("build_started", { provider: "Demo", model: null }),
+      ev("generation_started", { methods: [where] }),
+      ev("method_cached", where),
+      ev("generation_finished", { generated: 0, cached: 1, failed: 0, provider_calls: 0 }),
+    ].reduce(applyEvent, emptyConsole);
+    expect(state.methods[0]?.status).toBe("cached");
+    expect(state.totals).toEqual({ generated: 0, cached: 1, failed: 0, providerCalls: 0 });
+  });
+});

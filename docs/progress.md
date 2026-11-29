@@ -4,10 +4,47 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 7 — Interfaces, settings and composition (v0.0.7): implemented,
-awaiting user testing.** Layers 1–6 and the IDE layout work are committed and
-pushed (up to `242af49`). Next: Layer 8 (incremental compilation). Do not
-start until the user asks.
+**Layer 8 — Incremental compilation (v0.0.8): implemented, awaiting user
+testing.** Layers 1–7 and the add-line UI are committed and pushed (up to
+`3c38a38`). Next: Layer 9 (declarative method testing); start it with
+several named compositions (production/testing), which tests need.
+Open proposals from the user discussion (not built): automatic binding when
+exactly one implementation exists; one-line `instance x: Iface = C(...)`;
+per-dependency bindings. Do not start until the user asks.
+
+## Layer 8 — done
+
+Backend:
+- `compiler/cache.py`: `cache_key(request, provider)` = SHA-256 of
+  `build_input(request)` (the provider's full context) + instructions hash,
+  target, allowed imports, factory flag, provider/model/effort,
+  `COMPILER_VERSION` ("0.0.8"), `PROMPT_VERSION`. `ImplementationCache`
+  stores validated bodies at `<cache>/implementations/<ab>/<key>.json`
+  (atomic writes, corrupt entries ignored). Default `workspace/.cache`
+  (`ARCHIE_CACHE`), shared by all projects.
+- `generation.generate(..., cache, regenerate)`: cache hit → re-checked with
+  `check_implementation` → `method_cached` event; misses generate and store
+  only passing implementations; `generation_finished` event with totals.
+- Manifests: `source_hash` (`core/storage.source_hash`, folders excluded),
+  `file_hashes`, `method_keys`, `statistics{generated, cached,
+  provider_calls, failed, duration_ms}`, `compiler_version`,
+  `prompt_version`. `BuildStore.list(project_id)`.
+- API: `BuildIn.regenerate`, `GET /projects/{id}/builds` (newest first),
+  `ProjectOut.source_hash`.
+
+Frontend: console shows cached methods and totals; settings checkbox
+"Regenerate all methods"; Run panel: "out of date" badge (unsaved edits or
+saved hash ≠ build's), build picker for previous builds, build statistics.
+
+Example `v0.0.8-greetings` (Demo provider; also in `workspace/`): build twice
+→ second build 0 generated / 4 cached.
+
+Verification (2026-11-29): backend 263 pytest tests pass (13 incremental:
+identical rebuilds, affected contexts, interfaces shield consumers,
+metadata ignored, provider config in keys, regenerate, invalid/corrupt
+entries, failures not cached, manifests, API); ruff clean; frontend 46
+Vitest and 13 Playwright tests pass (Layer 8 e2e: 2→0 generated, stale
+marker, 1 generated/1 cached after an edit, previous build runs).
 
 ## Layer 7 — done
 

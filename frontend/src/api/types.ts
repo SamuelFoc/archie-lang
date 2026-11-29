@@ -37,6 +37,7 @@ export type Diagnostic = Schemas["Diagnostic"];
 export type ValidationResponse = Schemas["ValidationOut"];
 export type BuildResponse = Schemas["BuildOut"];
 export type Build = Schemas["Build"];
+export type BuildManifest = Schemas["BuildManifest"];
 export type RunResult = Schemas["RunResult"];
 export type Provider = Schemas["ProviderOut"];
 export type Providers = Schemas["ProvidersOut"];

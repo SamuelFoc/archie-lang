@@ -1,5 +1,6 @@
 import type {
   Build,
+  BuildManifest,
   Graph,
   Job,
   JobEvent,
@@ -74,11 +75,18 @@ export const api = {
   getGraph: (id: string) =>
     request<Graph>(`/projects/${encodeURIComponent(id)}/graph`),
   getProviders: () => request<Providers>("/providers"),
-  startBuild: (id: string, provider: string | null, reasoningEffort: string | null) =>
+  startBuild: (
+    id: string,
+    provider: string | null,
+    reasoningEffort: string | null,
+    regenerate = false,
+  ) =>
     request<Job>(`/projects/${encodeURIComponent(id)}/builds`, {
       method: "POST",
-      body: JSON.stringify({ provider, reasoning_effort: reasoningEffort }),
+      body: JSON.stringify({ provider, reasoning_effort: reasoningEffort, regenerate }),
     }),
+  listBuilds: (id: string) =>
+    request<BuildManifest[]>(`/projects/${encodeURIComponent(id)}/builds`),
   getJob: (id: string) => request<Job>(`/jobs/${encodeURIComponent(id)}`),
   validateProject: (id: string) =>
     request<ValidationResponse>(`/projects/${encodeURIComponent(id)}/validate`, {
@@ -99,7 +107,9 @@ const EVENT_TYPES = [
   "method_started",
   "method_repair",
   "method_completed",
+  "method_cached",
   "method_failed",
+  "generation_finished",
   "build_finished",
   "build_error",
 ];

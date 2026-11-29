@@ -258,6 +258,7 @@ def test_build_job_streams_events(client):
         "generation_started",
         "method_started",
         "method_completed",
+        "generation_finished",
         "build_finished",
         "end",
     ]
@@ -280,7 +281,7 @@ def test_build_job_resumes_after_last_event_id(client):
         "GET", f"/jobs/{job_id}/events", headers={"Last-Event-ID": "3"}
     ) as r:
         body = "".join(r.iter_text())
-    assert body.startswith("id: 4\nevent: build_finished")
+    assert body.startswith("id: 4\nevent: generation_finished")
 
 
 def test_failed_build_job(client):

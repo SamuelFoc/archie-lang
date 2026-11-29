@@ -84,5 +84,5 @@ test("build console shows per-method progress", async ({ page }) => {
   const buildConsole = page.getByLabel("Build console");
   await expect(buildConsole).toContainText("Provider: Demo");
   await expect(buildConsole).toContainText("Application.run");
-  await expect(buildConsole).toContainText("1 done");
+  await expect(buildConsole).toContainText(/1 (generated|cached)/);
 });

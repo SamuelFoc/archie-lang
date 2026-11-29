@@ -1,0 +1,18 @@
+{
+    "id": "greeter",
+    "name": "Greeter",
+    "description": "Produce friendly greetings.",
+    "methods": [
+        {
+            "name": "greet",
+            "parameters": [{"name": "name", "type": "String"}],
+            "returns": "String",
+            "description": "Return a friendly greeting using the supplied name."
+        },
+        {
+            "name": "banner",
+            "returns": "String",
+            "description": "Return the string \"Welcome to Archie\"."
+        }
+    ]
+}

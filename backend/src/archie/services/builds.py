@@ -6,20 +6,24 @@ from typing import Any
 
 from archie.compiler import python_target
 from archie.compiler.builds import Build
+from archie.compiler.builds import BuildStatistics
 from archie.compiler.builds import BuildStore
 from archie.compiler.builds import DataclassShape
+from archie.compiler.cache import COMPILER_VERSION
 from archie.compiler.generation import EventSink
 from archie.compiler.provider import ImplementationProvider
 from archie.core.diagnostics import Diagnostic
 from archie.core.diagnostics import has_errors
 from archie.core.models import Parameter
 from archie.core.models import Project
+from archie.core.storage import source_hash
 from archie.core.types import ListOf
 from archie.core.types import MapOf
 from archie.core.types import display
 from archie.core.types import format_type
 from archie.core.types import parse
 from archie.core.validation import validate_project
+from archie.llm.prompt import PROMPT_VERSION
 from archie.runtime.docker import DockerRunner
 from archie.runtime.docker import RunResult
 
@@ -55,8 +59,14 @@ def build(
     max_attempts: int = 3,
     workers: int = 1,
     emit: EventSink = _ignore,
+    cache=None,
+    regenerate: bool = False,
 ) -> BuildOutcome:
-    """Validate, generate and store a build of a source snapshot."""
+    """Validate, generate and store a build of a source snapshot. With a
+    cache, unchanged method contexts reuse validated implementations."""
+    import time
+
+    started = time.monotonic()
     effort = getattr(provider, "reasoning_effort", None)
     emit(
         "build_started",
@@ -72,7 +82,13 @@ def build(
         return BuildOutcome(diagnostics=diagnostics, build=None)
 
     result = python_target.compile_project(
-        project, provider, max_attempts=max_attempts, workers=workers, emit=emit
+        project,
+        provider,
+        max_attempts=max_attempts,
+        workers=workers,
+        emit=emit,
+        cache=cache,
+        regenerate=regenerate,
     )
     diagnostics += result.diagnostics
     if has_errors(diagnostics):
@@ -88,6 +104,17 @@ def build(
         model=provider.model,
         reasoning_effort=effort,
         provider_calls=result.attempts,
+        source_hash=source_hash(project),
+        method_keys=result.keys,
+        statistics=BuildStatistics(
+            generated=result.generated,
+            cached=result.cached,
+            provider_calls=result.attempts,
+            failed=result.failed,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        ),
+        compiler_version=COMPILER_VERSION,
+        prompt_version=PROMPT_VERSION,
         target=python_target.TARGET,
         root_component=root.id,
         entry_method=entry.name,

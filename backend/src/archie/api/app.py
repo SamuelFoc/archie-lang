@@ -16,14 +16,17 @@ from pydantic import Field
 
 from archie import config
 from archie.compiler.builds import Build
+from archie.compiler.builds import BuildManifest
 from archie.compiler.builds import BuildNotFoundError
 from archie.compiler.builds import BuildStore
+from archie.compiler.cache import ImplementationCache
 from archie.compiler.provider import ImplementationProvider
 from archie.core.diagnostics import Diagnostic
 from archie.core.diagnostics import has_errors
 from archie.core.graph import DependencyGraph
 from archie.core.models import ArchieType
 from archie.core.models import Project
+from archie.core.storage import source_hash
 from archie.core.workspace import InvalidProjectIdError
 from archie.core.workspace import ProjectNotFoundError
 from archie.core.workspace import Workspace
@@ -49,6 +52,8 @@ class ProjectSummaryOut(ApiModel):
 class ProjectOut(ApiModel):
     id: str
     project: Project
+    # Hash of the saved source; a build is out of date when it differs.
+    source_hash: str = ""
 
 
 class CreateProjectIn(BaseModel):
@@ -62,6 +67,8 @@ class ValidationOut(ApiModel):
 
 class BuildIn(BaseModel):
     provider: str | None = None
+    # Ignore cached implementations and regenerate every method.
+    regenerate: bool = False
     # Only for providers that support it; None = the configured default.
     reasoning_effort: str | None = None
 
@@ -156,13 +163,14 @@ def create_app(
     default_provider = default_provider or next(iter(providers))
     workspace = Workspace(settings.workspace)
     store = BuildStore(settings.builds)
+    cache = ImplementationCache(settings.cache / "implementations")
     jobs = JobManager()
     if runner is None:
         runner = DockerRunner(
             image=settings.runtime_image, timeout_seconds=settings.run_timeout
         )
 
-    app = FastAPI(title="Archie", version="0.0.7")
+    app = FastAPI(title="Archie", version="0.0.8")
 
     def load(project_id: str) -> Project:
         try:
@@ -197,7 +205,9 @@ def create_app(
             provider = provider.with_reasoning_effort(effort)
         return provider
 
-    def run_build(project_id: str, project: Project, provider, emit) -> BuildOut:
+    def run_build(
+        project_id: str, project: Project, provider, emit, regenerate: bool = False
+    ) -> BuildOut:
         outcome = build_service.build(
             project_id,
             project,
@@ -206,6 +216,8 @@ def create_app(
             max_attempts=settings.max_attempts,
             workers=settings.workers,
             emit=emit,
+            cache=cache,
+            regenerate=regenerate,
         )
         return BuildOut(
             success=outcome.build is not None,
@@ -260,11 +272,16 @@ def create_app(
     @app.post("/projects", status_code=201)
     def create_project(body: CreateProjectIn) -> ProjectOut:
         project_id, project = workspace.create(body.name.strip())
-        return ProjectOut(id=project_id, project=project)
+        return ProjectOut(
+            id=project_id, project=project, source_hash=source_hash(project)
+        )
 
     @app.get("/projects/{project_id}")
     def get_project(project_id: str) -> ProjectOut:
-        return ProjectOut(id=project_id, project=load(project_id))
+        project = load(project_id)
+        return ProjectOut(
+            id=project_id, project=project, source_hash=source_hash(project)
+        )
 
     @app.put("/projects/{project_id}")
     def save_project(project_id: str, project: Project) -> ProjectOut:
@@ -273,7 +290,9 @@ def create_app(
             workspace.save(project_id, project)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
-        return ProjectOut(id=project_id, project=project)
+        return ProjectOut(
+            id=project_id, project=project, source_hash=source_hash(project)
+        )
 
     @app.get("/projects/{project_id}/graph")
     def get_graph(project_id: str) -> GraphOut:
@@ -325,7 +344,10 @@ def create_app(
     def build_project(project_id: str, body: BuildIn | None = None) -> BuildOut:
         """Synchronous build; the IDE uses build jobs instead."""
         provider = select_provider(body)
-        return run_build(project_id, load(project_id), provider, lambda e, d: None)
+        regenerate = bool(body and body.regenerate)
+        return run_build(
+            project_id, load(project_id), provider, lambda e, d: None, regenerate
+        )
 
     @app.post("/projects/{project_id}/builds", status_code=202)
     def start_build(project_id: str, body: BuildIn | None = None) -> JobOut:
@@ -333,8 +355,10 @@ def create_app(
         provider = select_provider(body)
         project = load(project_id)
 
+        regenerate = bool(body and body.regenerate)
+
         def work(job: Job):
-            result = run_build(project_id, project, provider, job.emit)
+            result = run_build(project_id, project, provider, job.emit, regenerate)
             job.emit(
                 "build_finished",
                 {
@@ -377,6 +401,12 @@ def create_app(
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    @app.get("/projects/{project_id}/builds")
+    def list_builds(project_id: str) -> list[BuildManifest]:
+        """Previous successful builds, newest first; all remain runnable."""
+        load(project_id)
+        return store.list(project_id)
 
     @app.get("/builds/{build_id}")
     def get_build(build_id: str) -> Build:

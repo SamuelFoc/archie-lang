@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 
-import type { Build, DataclassShape, Diagnostic, Parameter, RunResult } from "./api/types";
+import type {
+  Build,
+  BuildManifest,
+  DataclassShape,
+  Diagnostic,
+  Parameter,
+  RunResult,
+} from "./api/types";
 import { displayType } from "./typeOptions";
 import type { ConsoleState, MethodProgress } from "./buildConsole";
 import { emptyConsole } from "./buildConsole";
@@ -107,6 +114,7 @@ const STATUS_LABEL: Record<MethodProgress["status"], string> = {
   pending: "waiting",
   generating: "generating…",
   completed: "done",
+  cached: "cached",
   failed: "failed",
 };
 
@@ -122,11 +130,20 @@ function BuildConsole({ state }: { state: ConsoleState }) {
         {state.model ? ` · model ${state.model}` : ""}
         {state.reasoningEffort ? ` · reasoning ${state.reasoningEffort}` : ""}
       </p>
-      {state.methods.length > 0 && (
-        <p className="muted">
-          {count("completed")} done · {count("generating")} generating · {count("pending")}{" "}
-          waiting · {count("failed")} failed · {repairs} repair attempt{repairs === 1 ? "" : "s"}
+      {state.totals ? (
+        <p className="muted" aria-label="Build statistics">
+          {state.totals.generated} generated · {state.totals.cached} cached ·{" "}
+          {state.totals.providerCalls} provider call{state.totals.providerCalls === 1 ? "" : "s"} ·{" "}
+          {state.totals.failed} failed
+          {repairs > 0 ? ` · ${repairs} repair attempt${repairs === 1 ? "" : "s"}` : ""}
         </p>
+      ) : (
+        state.methods.length > 0 && (
+          <p className="muted">
+            {count("completed") + count("cached")} done · {count("generating")} generating ·{" "}
+            {count("pending")} waiting · {count("failed")} failed
+          </p>
+        )
       )}
       <ul className="methods">
         {state.methods.map((m) => (
@@ -196,6 +213,11 @@ export function BuildOutput({
 
 interface BuildPanelProps {
   build: Build | null;
+  /** Previous successful builds of the project, newest first. */
+  history?: BuildManifest[];
+  onSelectBuild?: (buildId: string) => void;
+  /** The source changed since this build was made. */
+  stale?: boolean;
   runResult: RunResult | null;
   running: boolean;
   onRun: (args: Record<string, unknown>) => void;
@@ -203,7 +225,16 @@ interface BuildPanelProps {
 }
 
 /** The Run panel at the bottom (like a terminal): inputs left, result right. */
-export function BuildPanel({ build, runResult, running, onRun, onClose }: BuildPanelProps) {
+export function BuildPanel({
+  build,
+  history = [],
+  onSelectBuild,
+  stale = false,
+  runResult,
+  running,
+  onRun,
+  onClose,
+}: BuildPanelProps) {
   const manifest = build?.manifest ?? null;
   const show = (type: string) => displayType(type, manifest?.dataclasses ?? []);
   const parameters = manifest?.entry_parameters ?? [];
@@ -228,7 +259,39 @@ export function BuildPanel({ build, runResult, running, onRun, onClose }: BuildP
           <span className="muted run-signature">
             {manifest.entry_method}(
             {parameters.map((p) => `${p.name}: ${show(p.type)}`).join(", ")}) →{" "}
-            {show(manifest.entry_returns)} · build <code>{manifest.id.slice(0, 8)}</code>
+            {show(manifest.entry_returns)}
+          </span>
+        )}
+        {manifest && history.length > 1 && onSelectBuild ? (
+          <select
+            aria-label="Build to run"
+            className="build-select"
+            value={manifest.id}
+            onChange={(e) => onSelectBuild(e.target.value)}
+          >
+            {history.map((b, i) => (
+              <option key={b.id} value={b.id}>
+                {b.id.slice(0, 8)} · {new Date(b.created_at).toLocaleTimeString()}
+                {i === 0 ? " (latest)" : ""}
+              </option>
+            ))}
+          </select>
+        ) : (
+          manifest && (
+            <span className="muted">
+              build <code>{manifest.id.slice(0, 8)}</code>
+            </span>
+          )
+        )}
+        {manifest && stale && (
+          <span className="badge stale" title="The source changed since this build. Build again to include the changes.">
+            out of date
+          </span>
+        )}
+        {manifest && (
+          <span className="muted build-stats" title="Methods generated / reused from the cache">
+            {manifest.statistics.generated} generated · {manifest.statistics.cached} cached ·{" "}
+            {manifest.statistics.duration_ms} ms
           </span>
         )}
         <span className="spacer" />

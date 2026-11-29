@@ -134,6 +134,7 @@ def test_repair_sends_problems_back():
         "method_started",
         "method_repair",
         "method_completed",
+        "generation_finished",
     ]
 
 

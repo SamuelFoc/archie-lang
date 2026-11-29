@@ -602,3 +602,11 @@ button.icon.toolbar-icon:hover:not(:disabled), button.icon.toolbar-icon.active {
 /* Header: one line, centered; implements never changes its height. */
 .class-card .class-header { align-items: center; }
 .class-header .implements { align-items: center; }
+
+/* Layer 8: cached methods, stale builds, build history. */
+.methods li.cached { background: var(--accent-soft); }
+.badge.stale { color: var(--warning-strong); border-color: var(--warning-border); background: var(--warning-soft); }
+.build-select { font-size: 12px; padding: 1px 26px 1px 6px; }
+.build-stats { font-size: 11px; }
+.checkbox-field { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-top: 4px; }
+.checkbox-field input { margin-top: 2px; }

@@ -155,7 +155,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Builds
+         * @description Previous successful builds, newest first; all remain runnable.
+         */
+        get: operations["list_builds_projects__project_id__builds_get"];
         put?: never;
         /**
          * Start Build
@@ -276,9 +280,22 @@ export interface components {
             provider?: string | null;
             /** Reasoning Effort */
             reasoning_effort?: string | null;
+            /**
+             * Regenerate
+             * @default false
+             */
+            regenerate: boolean;
         };
-        /** BuildManifest */
+        /**
+         * BuildManifest
+         * @description Immutable record of a successful build.
+         */
         BuildManifest: {
+            /**
+             * Compiler Version
+             * @default
+             */
+            compiler_version: string;
             /**
              * Created At
              * Format: date-time
@@ -295,16 +312,35 @@ export interface components {
             entry_parameters: components["schemas"]["Parameter"][];
             /** Entry Returns */
             entry_returns: string;
+            /**
+             * File Hashes
+             * @default {}
+             */
+            file_hashes: {
+                [key: string]: string;
+            };
             /** Files */
             files: string[];
             /** Id */
             id: string;
+            /**
+             * Method Keys
+             * @default {}
+             */
+            method_keys: {
+                [key: string]: string;
+            };
             /** Model */
             model: string | null;
             /** Project Id */
             project_id: string;
             /** Project Name */
             project_name: string;
+            /**
+             * Prompt Version
+             * @default
+             */
+            prompt_version: string;
             /** Provider */
             provider: string;
             /**
@@ -316,6 +352,21 @@ export interface components {
             reasoning_effort: string | null;
             /** Root Component */
             root_component: string;
+            /**
+             * Source Hash
+             * @default
+             */
+            source_hash: string;
+            /**
+             * @default {
+             *       "cached": 0,
+             *       "duration_ms": 0,
+             *       "failed": 0,
+             *       "generated": 0,
+             *       "provider_calls": 0
+             *     }
+             */
+            statistics: components["schemas"]["BuildStatistics"];
             /** Target */
             target: string;
         };
@@ -326,6 +377,34 @@ export interface components {
             diagnostics: components["schemas"]["Diagnostic"][];
             /** Success */
             success: boolean;
+        };
+        /** BuildStatistics */
+        BuildStatistics: {
+            /**
+             * Cached
+             * @default 0
+             */
+            cached: number;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Generated
+             * @default 0
+             */
+            generated: number;
+            /**
+             * Provider Calls
+             * @default 0
+             */
+            provider_calls: number;
         };
         /** Component */
         "Component-Input": {
@@ -807,6 +886,11 @@ export interface components {
             /** Id */
             id: string;
             project: components["schemas"]["Project-Output"];
+            /**
+             * Source Hash
+             * @default
+             */
+            source_hash: string;
         };
         /** ProjectSummaryOut */
         ProjectSummaryOut: {
@@ -1310,6 +1394,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BuildOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_builds_projects__project_id__builds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildManifest"][];
                 };
             };
             /** @description Validation Error */

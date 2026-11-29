@@ -20,6 +20,7 @@ import { SidebarResizer, useSidebarWidth } from "./SidebarResizer";
 import { DependencyGraph } from "./DependencyGraph";
 import type {
   Build,
+  BuildManifest,
   Component,
   Dataclass,
   Graph,
@@ -82,6 +83,10 @@ export default function App() {
   // until closed; the Run panel (bottom) opens after a successful build.
   const [outputOpen, setOutputOpen] = useState(false);
   const [runOpen, setRunOpen] = useState(false);
+  // Layer 8: incremental builds.
+  const [regenerate, setRegenerate] = useState(false);
+  const [savedHash, setSavedHash] = useState("");
+  const [history, setHistory] = useState<BuildManifest[]>([]);
 
   const dirty = draft !== null && JSON.stringify(draft) !== savedJson;
 
@@ -104,7 +109,14 @@ export default function App() {
       .catch(() => setProviders(null));
   }, [refreshProjects]);
 
-  const loaded = (id: string, project: Project) => {
+  const refreshHistory = (id: string) =>
+    api
+      .listBuilds(id)
+      .then(setHistory)
+      .catch(() => setHistory([]));
+
+  const loaded = (id: string, project: Project, hash = "") => {
+    setSavedHash(hash);
     setProjectId(id);
     setDraft(project);
     setSavedJson(JSON.stringify(project));
@@ -128,7 +140,10 @@ export default function App() {
     if (!projectId || draft) return;
     api
       .getProject(projectId)
-      .then((r) => loaded(r.id, r.project))
+      .then((r) => {
+        loaded(r.id, r.project, r.source_hash);
+        void refreshHistory(r.id);
+      })
       .catch((error) => {
         setNotice(toNotice(error));
         setProjectId(null);
@@ -172,7 +187,8 @@ export default function App() {
     try {
       const created = await api.createProject(name);
       setTrail([]);
-      loaded(created.id, created.project);
+      loaded(created.id, created.project, created.source_hash);
+      setHistory([]);
       resetBuild();
       setNewName("");
       setNotice({ kind: "info", message: `Created project “${name}”.` });
@@ -189,7 +205,7 @@ export default function App() {
     if (!draft || !projectId) return false;
     try {
       const saved = await api.saveProject(projectId, draft);
-      loaded(saved.id, saved.project);
+      loaded(saved.id, saved.project, saved.source_hash);
       await refreshProjects();
       return true;
     } catch (error) {
@@ -231,7 +247,12 @@ export default function App() {
       setBuildConsole(emptyConsole);
       setOutputOpen(true);
       setStatus({ kind: "building" });
-      const job = await api.startBuild(id, provider, activeProvider?.reasoning_efforts.length ? reasoningEffort : null);
+      const job = await api.startBuild(
+        id,
+        provider,
+        activeProvider?.reasoning_efforts.length ? reasoningEffort : null,
+        regenerate,
+      );
       const final = await followJob(job.id, (event) =>
         setBuildConsole((current) => applyEvent(current, event)),
       );
@@ -245,6 +266,7 @@ export default function App() {
         setBuild(result.build);
         setRunResult(null);
         setRunOpen(true);
+        void refreshHistory(id);
       }
     });
 
@@ -498,6 +520,8 @@ export default function App() {
             setReasoningEffort(null);
           }}
           onReasoningEffort={setReasoningEffort}
+          regenerate={regenerate}
+          onRegenerate={setRegenerate}
         />
       </header>
 
@@ -629,6 +653,20 @@ export default function App() {
         {draft && runOpen && (
           <BuildPanel
             build={build}
+            history={history}
+            stale={
+              build !== null &&
+              (dirty || (savedHash !== "" && build.manifest.source_hash !== savedHash))
+            }
+            onSelectBuild={(id) => {
+              api
+                .getBuild(id)
+                .then((b) => {
+                  setBuild(b);
+                  setRunResult(null);
+                })
+                .catch((error) => setNotice(toNotice(error)));
+            }}
             runResult={runResult}
             running={running}
             onRun={run}

@@ -313,3 +313,14 @@ The core models can parse and serialize the example. A subsequent loader and sem
   `interface_mismatch`, `invalid_interface_method`, `invalid_setting`,
   `unbound_interface`, `invalid_binding`, `duplicate_binding`,
   `binding_mismatch`, `unknown_component`, `unknown_setting`.
+- **v0.0.8 (Layer 8):** incremental compilation; no language change. A
+  method's implementation is reused when its compilation context is
+  unchanged: the SHA-256 of the full provider context (signature,
+  specification, component description, settings, state, other methods of
+  the component, direct dependency contracts, dataclasses), instructions,
+  target, allowed imports, provider, model, reasoning effort, compiler and
+  prompt versions. Editor metadata (folders) is excluded. Consequence: a
+  method's specification is part of its siblings' and consumers' contexts,
+  so changing it regenerates them too; changing an implementation behind an
+  interface does not affect consumers. Builds record a source hash, file
+  hashes, method cache keys and statistics, and stay runnable.

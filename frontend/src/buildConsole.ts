@@ -1,6 +1,6 @@
 import type { JobEvent } from "./api/types";
 
-export type MethodStatus = "pending" | "generating" | "completed" | "failed";
+export type MethodStatus = "pending" | "generating" | "completed" | "cached" | "failed";
 
 export interface MethodProgress {
   component: string;
@@ -18,6 +18,8 @@ export interface ConsoleState {
   methods: MethodProgress[];
   messages: string[];
   finished: boolean;
+  /** Totals reported when generation ends (Layer 8). */
+  totals: { generated: number; cached: number; failed: number; providerCalls: number } | null;
 }
 
 export const emptyConsole: ConsoleState = {
@@ -27,6 +29,7 @@ export const emptyConsole: ConsoleState = {
   methods: [],
   messages: [],
   finished: false,
+  totals: null,
 };
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -79,6 +82,20 @@ export function applyEvent(state: ConsoleState, event: JobEvent): ConsoleState {
       }));
     case "method_completed":
       return update((m) => ({ ...m, status: "completed" }));
+    case "method_cached":
+      return update((m) => ({ ...m, status: "cached" }));
+    case "generation_finished": {
+      const n = (v: unknown) => (typeof v === "number" ? v : 0);
+      return {
+        ...state,
+        totals: {
+          generated: n(d.generated),
+          cached: n(d.cached),
+          failed: n(d.failed),
+          providerCalls: n(d.provider_calls),
+        },
+      };
+    }
     case "method_failed":
       return update((m) => ({ ...m, status: "failed", reason: str(d.reason) }));
     case "build_error":

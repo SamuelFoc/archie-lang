@@ -25,6 +25,10 @@ const build: Build = {
     ],
     entry_returns: "String",
     files: ["application.py", "archie_main.py"],
+    source_hash: "abc", file_hashes: {}, method_keys: {},
+    statistics: { generated: 1, cached: 0, provider_calls: 1, failed: 0, duration_ms: 5 },
+    compiler_version: "0.0.8", prompt_version: "6",
+
     dataclasses: [],
   },
   sources: { "application.py": "class Application: ...", "archie_main.py": "main()" },

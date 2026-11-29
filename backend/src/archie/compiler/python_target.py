@@ -215,6 +215,10 @@ class CompileResult:
     files: dict[str, str] = field(default_factory=dict)
     diagnostics: list[Diagnostic] = field(default_factory=list)
     attempts: int = 0  # Provider calls made.
+    keys: dict[str, str] = field(default_factory=dict)  # "Owner.method" -> key
+    generated: int = 0
+    cached: int = 0
+    failed: int = 0
 
 
 def _comment(text: str, indent: str) -> list[str]:
@@ -694,6 +698,8 @@ def compile_project(
     max_attempts: int = 3,
     workers: int = 1,
     emit: EventSink | None = None,
+    cache=None,
+    regenerate: bool = False,
 ) -> CompileResult:
     """Compile a validated project: all dataclasses and the components
     reachable from the root."""
@@ -703,17 +709,25 @@ def compile_project(
         provider,
         max_attempts=max_attempts,
         workers=workers,
+        cache=cache,
+        regenerate=regenerate,
         **kwargs,
     )
+    names = {
+        **{c.id: c.name for c in project.components},
+        **{d.id: d.name for d in project.dataclasses},
+    }
+    stats = {
+        "attempts": generated.attempts,
+        "keys": {f"{names[o]}.{m}": k for (o, m), k in generated.keys.items()},
+        "generated": generated.generated,
+        "cached": generated.cached,
+        "failed": generated.failed,
+    }
     if generated.diagnostics:
-        return CompileResult(
-            diagnostics=generated.diagnostics, attempts=generated.attempts
-        )
+        return CompileResult(diagnostics=generated.diagnostics, **stats)
 
-    return CompileResult(
-        files=assemble(project, generated.implementations),
-        attempts=generated.attempts,
-    )
+    return CompileResult(files=assemble(project, generated.implementations), **stats)
 
 
 def assemble(
