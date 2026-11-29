@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-import { addMethod, addParameter } from "./helpers";
+import { addMethod, addParameter, openGenerated } from "./helpers";
 import type { Page } from "@playwright/test";
+
 
 // Layer 2 demonstration: author, build and run Hello World entirely in the
 // browser, executed for real in Docker by the backend.
@@ -15,7 +16,10 @@ async function createProject(page: Page, name: string) {
 
 test("build and run Hello World, then a greeting", async ({ page }) => {
   await createProject(page, "Hello Run");
-  await expect(page.getByText("Provider: Demo")).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toContainText("Demo");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
 
   // An empty program is invalid.
   await page.getByRole("button", { name: "Validate" }).click();
@@ -29,8 +33,11 @@ test("build and run Hello World, then a greeting", async ({ page }) => {
   await page.getByRole("button", { name: "Build" }).click();
   await expect(page.getByText("Build succeeded.")).toBeVisible();
   await expect(page.getByText("All changes saved")).toBeVisible();
-  await expect(page.getByLabel("Generated source")).toContainText("def run(self) -> str:");
-  await expect(page.getByLabel("Generated source")).toContainText("return 'Hello World'");
+  const source = await openGenerated(page, "components/application.py");
+  await expect(source).toContainText("def run(self) -> str:");
+  await expect(source).toContainText("return 'Hello World'");
+  // Back to the component editor.
+  await page.getByRole("button", { name: "Close file" }).click();
 
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByLabel("Run result")).toContainText("Hello World", { timeout: 60_000 });
@@ -41,7 +48,9 @@ test("build and run Hello World, then a greeting", async ({ page }) => {
     .getByLabel("Method description")
     .fill("Return a friendly greeting using the supplied name.");
   await page.getByRole("button", { name: "Build" }).click();
-  await expect(page.getByLabel("Generated source")).toContainText("def run(self, name: str) -> str:");
+  await expect(await openGenerated(page, "components/application.py")).toContainText(
+    "def run(self, name: str) -> str:",
+  );
 
   await page.getByLabel("Argument name").fill("Archie");
   await page.getByRole("button", { name: "Run", exact: true }).click();

@@ -141,7 +141,6 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 .muted { color: var(--muted); }
 .empty { text-align: center; margin-top: 80px; color: var(--muted); }
 
-.badge.provider { font-size: 12px; padding: 2px 8px; background: var(--warning-soft); border-color: var(--warning-border); color: var(--warning-strong); }
 .build-panel {
   width: 440px; background: var(--surface); border-left: 1px solid var(--border);
   padding: 12px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
@@ -170,7 +169,6 @@ pre.code {
 .breadcrumbs { max-width: 860px; margin-bottom: 12px; font-size: 14px; }
 ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 
-.provider-select { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .build-console { display: flex; flex-direction: column; gap: 4px; }
 .build-console p { margin: 0; font-size: 12px; }
 .methods { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -411,3 +409,168 @@ button.use-name.missing { color: var(--danger); }
 /* The empty `uses` slot appears while working on a method, like `param`. */
 .method:not(:hover):not(:focus-within) .use-draft { display: none; }
 .method:not(:hover):not(:focus-within) .uses:not(:has(.use)) { display: none; }
+
+/* Settings popover (build provider and reasoning). */
+.settings { position: relative; }
+.settings-button { font-size: 17px; padding: 2px 8px; }
+.settings-panel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 280px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 6px 18px var(--shadow); padding: 12px 14px;
+}
+.settings-panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
+.settings-panel select { width: 100%; }
+.settings-value { font-size: 13px; }
+
+/* Project tree (folders are editor organization only). */
+.settings-button { font-size: 22px; padding: 0 8px; line-height: 1; }
+.project-tree { border-radius: 6px; min-height: 40px; padding-bottom: 6px; }
+.project-tree.dropping { outline: 1px dashed var(--accent); }
+.tree { list-style: none; margin: 0; padding: 0; }
+.tree .tree { padding-left: 14px; }
+.sidebar .tree li button.tree-item { width: 100%; text-align: left; border: none; display: flex; align-items: center; gap: 6px; }
+.tree-item .tree-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kind {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 700;
+  border-radius: 3px; padding: 0 4px; border: 1px solid currentColor;
+}
+.kind.component { color: var(--syn-keyword); }
+.kind.dataclass { color: var(--syn-class); }
+.folder-row { display: flex; align-items: center; gap: 2px; border-radius: 6px; padding: 2px 0; }
+.folder-row.dropping { background: var(--accent-soft); outline: 1px dashed var(--accent); }
+.sidebar .folder-toggle { border: none; background: none; padding: 0 4px; width: auto; color: var(--muted); }
+.folder-name { flex: 1; cursor: default; user-select: none; font-size: 13px; }
+.folder-name-input { flex: 1; min-width: 0; padding: 1px 4px; }
+.folder-row button.folder-remove { opacity: 0; }
+.folder-row:hover button.folder-remove { opacity: 1; }
+.sidebar-add { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.sidebar-add .new-component { margin-top: 0; }
+.sidebar-add button { min-width: 44px; }
+/* Specific enough to beat the generic sidebar/icon button rules. */
+button.icon.settings-button { display: inline-flex; align-items: center; padding: 4px 6px; color: var(--muted); }
+button.icon.settings-button:hover, button.icon.settings-button[aria-expanded="true"] { color: var(--text); }
+.sidebar .folder-row button { width: auto; display: inline-flex; }
+.sidebar .folder-row .folder-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* VS Code-style tree header: create actions at the top. */
+.tree-header { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
+.tree-header h3 { margin: 0 !important; }
+.sidebar .tree-header button.tree-action {
+  width: auto; display: inline-flex; align-items: center; gap: 1px; padding: 2px 4px;
+  font-size: 12px; color: var(--muted); border-radius: 4px;
+}
+.sidebar .tree-header button.tree-action:hover { color: var(--text); background: var(--hover); }
+.tree-action .kind { font-size: 9px; padding: 0 3px; }
+.tree-create { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 12px; }
+.tree-create input { flex: 1; min-width: 0; padding: 2px 6px; font-size: 13px; }
+.folder-row.active .folder-name { color: var(--text); font-weight: 600; }
+
+/* Dropdowns: own arrow with room from the edge. */
+select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* BUILD section in the sidebar. */
+.build-files { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; }
+.sidebar .build-files button.section-toggle {
+  width: auto; display: inline-flex; align-items: center; gap: 4px; border: none;
+  background: none; padding: 0;
+}
+.build-files .section-toggle h3 { margin: 0 !important; }
+.folder-toggle-icon { color: var(--muted); font-size: 12px; width: 12px; }
+.build-id { font-size: 11px; }
+.build-empty { font-size: 12px; margin: 6px 0 0 16px; }
+.kind.file { color: var(--syn-function); font-size: 9px; }
+
+/* Read-only generated file in the main area. */
+.code-viewer {
+  max-width: 1000px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden;
+}
+.code-viewer-header {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  border-bottom: 1px solid var(--border); background: var(--surface-2); font-size: 12px;
+}
+.code-viewer-path { font-size: 13px; color: var(--text); }
+.code-viewer-source {
+  margin: 0; padding: 10px 0; overflow-x: auto; font-size: 13px; line-height: 1.5;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text);
+}
+.code-line { display: flex; }
+.line-number {
+  flex: none; width: 3.5em; padding-right: 1em; text-align: right; color: var(--placeholder);
+  user-select: none;
+}
+.line-text { white-space: pre; padding-right: 16px; }
+.code-viewer .py-keyword { color: var(--syn-section); }
+.code-viewer .py-string { color: var(--syn-spec); }
+.code-viewer .py-comment { color: var(--muted); font-style: italic; }
+.code-viewer .py-number { color: var(--syn-literal); }
+.code-viewer .py-decorator { color: var(--syn-function); }
+.code-viewer .py-function { color: var(--syn-function); }
+.code-viewer .py-class { color: var(--syn-class); }
+.code-viewer .py-builtin { color: var(--syn-type); }
+.code-viewer .bracket { color: var(--syn-bracket); }
+
+/* Build output in the sidebar, above BUILD; resizable sidebar. */
+.sidebar { flex: none; }
+.build-output { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.build-output h3 { margin: 0 !important; }
+.build-output .diagnostics li { font-size: 12px; }
+.sidebar-resizer {
+  flex: none; width: 5px; margin-left: -3px; cursor: col-resize; position: relative; z-index: 5;
+  background: transparent; transition: background 0.1s;
+}
+.sidebar-resizer:hover, .sidebar-resizer.dragging, .sidebar-resizer:focus-visible {
+  background: var(--accent); outline: none;
+}
+body:has(.sidebar-resizer.dragging) { cursor: col-resize; user-select: none; }
+
+/* Workbench: editor above, Run panel below (like a terminal). */
+.workbench { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.workbench > .main { flex: 1; min-height: 0; }
+.run-panel {
+  flex: none; height: 300px; display: flex; flex-direction: column;
+  border-top: 1px solid var(--border); background: var(--surface);
+}
+.run-panel-header {
+  display: flex; align-items: center; gap: 12px; padding: 6px 16px;
+  border-bottom: 1px solid var(--border); font-size: 12px;
+}
+.run-panel-header h3 { margin: 0; font-size: 12px; text-transform: uppercase; color: var(--muted); }
+.run-signature { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-empty { margin: 12px 16px; }
+.run-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 2fr) 3fr; }
+.run-inputs { padding: 10px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--border); }
+.run-inputs > button.primary { align-self: flex-start; }
+.run-output { padding: 10px 16px; overflow-y: auto; }
+.run-output .run-result { margin-top: 0; }
+button.icon.toolbar-icon { display: inline-flex; align-items: center; padding: 4px 6px; color: var(--muted); }
+button.icon.toolbar-icon:hover:not(:disabled), button.icon.toolbar-icon.active { color: var(--text); }
+.build-output .tree-header { margin-bottom: 0; }
+.build-output > .build-console, .build-output > p, .build-output > ul { margin-left: 4px; }
+.sidebar button.section-toggle {
+  width: auto; display: inline-flex; align-items: center; gap: 4px; border: none;
+  background: none; padding: 0;
+}
+.sidebar button.section-toggle h3 { margin: 0 !important; }
+
+/* Sidebar sections share one look: headers, spacing and 12px content. */
+.sidebar .build-output, .sidebar .build-files { margin-top: 14px; padding-top: 10px; gap: 6px; }
+.sidebar .build-output > p, .sidebar .build-files .build-empty,
+.sidebar .build-output .build-console p, .sidebar .build-output .diagnostics li {
+  font-size: 12px; margin: 0 0 0 16px;
+}
+.sidebar .build-output > .build-console, .sidebar .build-output > ul { margin-left: 16px; }
+.sidebar .build-files .build-empty { margin-top: 6px; }
+.sidebar .build-output > p.result-ok, .sidebar .build-output > p.result-error { font-size: 12px; }
+.sidebar .build-output .build-console p { margin-left: 0; }
+.sidebar .tree-item, .sidebar .folder-name { font-size: 13px; }
+.toolbar-separator { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--border); }
+.theme-toggle { margin-right: -6px; }

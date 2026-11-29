@@ -276,3 +276,7 @@ The core models can parse and serialize the example. A subsequent loader and sem
   assignment) and calls to own methods not covered by the caller's `uses`.
   Aliasing a state value into a local variable and mutating it cannot be
   detected statically; the specification and runtime isolation still apply.
+- **Folders:** components and dataclasses have an optional `folder`
+  (`"billing/carts"`) and the manifest lists `folders` (including empty
+  ones). Folders are editor organization only: they do not affect names,
+  validation, compilation or file locations.

@@ -6,9 +6,14 @@ import { applyEvent, emptyConsole } from "./buildConsole";
 import type { Theme } from "./theme";
 import { applyTheme, initialTheme } from "./theme";
 import type { BuildStatus } from "./BuildPanel";
-import { BuildPanel } from "./BuildPanel";
+import { BuildOutput, BuildPanel } from "./BuildPanel";
 import { ComponentEditor } from "./ComponentEditor";
+import { BuildFiles } from "./BuildFiles";
+import { CodeViewer } from "./CodeViewer";
 import { DataclassEditor } from "./DataclassEditor";
+import { ProjectTree } from "./ProjectTree";
+import { SettingsMenu } from "./SettingsMenu";
+import { SidebarResizer, useSidebarWidth } from "./SidebarResizer";
 import { DependencyGraph } from "./DependencyGraph";
 import type {
   Build,
@@ -62,12 +67,11 @@ export default function App() {
   // Navigation trail: sidebar selection followed by dependencies opened from it.
   const [trail, setTrail] = useState<string[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
-  const [newComponent, setNewComponent] = useState("");
-  const [newDataclass, setNewDataclass] = useState("");
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     applyTheme(next, true);
@@ -82,6 +86,12 @@ export default function App() {
   const [build, setBuild] = useState<Build | null>(null);
   const [runResult, setRunResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
+  // A generated file shown read-only in the main area (instead of a component).
+  const [openFile, setOpenFile] = useState<string | null>(null);
+  // Panels: build output (sidebar) opens on Validate/Build and stays open
+  // until closed; the Run panel (bottom) opens after a successful build.
+  const [outputOpen, setOutputOpen] = useState(false);
+  const [runOpen, setRunOpen] = useState(false);
 
   const dirty = draft !== null && JSON.stringify(draft) !== savedJson;
 
@@ -158,6 +168,7 @@ export default function App() {
     setStatus({ kind: "idle" });
     setBuildConsole(emptyConsole);
     setBuild(null);
+    setOpenFile(null);
     setRunResult(null);
   };
 
@@ -218,6 +229,7 @@ export default function App() {
 
   const validate = () =>
     withSavedProject(async (id) => {
+      setOutputOpen(true);
       const result = await api.validateProject(id);
       setStatus({ kind: "validated", ...result });
     });
@@ -225,6 +237,7 @@ export default function App() {
   const buildProject = () =>
     withSavedProject(async (id) => {
       setBuildConsole(emptyConsole);
+      setOutputOpen(true);
       setStatus({ kind: "building" });
       const job = await api.startBuild(id, provider, activeProvider?.reasoning_efforts.length ? reasoningEffort : null);
       const final = await followJob(job.id, (event) =>
@@ -239,6 +252,7 @@ export default function App() {
       if (result.build) {
         setBuild(result.build);
         setRunResult(null);
+        setRunOpen(true);
       }
     });
 
@@ -299,41 +313,37 @@ export default function App() {
     ...(draft?.dataclasses ?? []).map((d) => d.id),
   ];
 
-  const navigateTo = (id: string) =>
+  const navigateTo = (id: string) => {
+    setOpenFile(null);
     setTrail((current) => {
       const existing = current.indexOf(id);
       return existing >= 0 ? current.slice(0, existing + 1) : [...current, id];
     });
+  };
 
-  const addComponent = (event: React.FormEvent) => {
-    event.preventDefault();
-    const name = newComponent.trim();
-    if (!draft || !name) return;
+  const createComponent = (name: string, folder: string) => {
+    if (!draft) return;
     const id = suggestId(name, takenIds());
     setDraft({
       ...draft,
       components: [
         ...draft.components,
-        { id, name, description: "", dependencies: [], state: [], methods: [] },
+        { id, name, description: "", folder, dependencies: [], state: [], methods: [] },
       ],
     });
-    setNewComponent("");
     setTrail([id]);
   };
 
-  const addDataclass = (event: React.FormEvent) => {
-    event.preventDefault();
-    const name = newDataclass.trim();
-    if (!draft || !name) return;
+  const createDataclass = (name: string, folder: string) => {
+    if (!draft) return;
     const id = suggestId(name, takenIds());
     setDraft({
       ...draft,
       dataclasses: [
         ...draft.dataclasses,
-        { id, name, description: "", fields: [], factories: [], methods: [] },
+        { id, name, description: "", folder, fields: [], factories: [], methods: [] },
       ],
     });
-    setNewDataclass("");
     setTrail([id]);
   };
 
@@ -370,7 +380,6 @@ export default function App() {
   return (
     <div className="ide">
       <header className="toolbar">
-        <strong className="logo">Archie</strong>
         <button
           type="button"
           className="icon theme-toggle"
@@ -380,6 +389,8 @@ export default function App() {
         >
           {theme === "dark" ? "☀︎" : "☾"}
         </button>
+        <strong className="logo">Archie</strong>
+        <span className="toolbar-separator" role="separator" aria-orientation="vertical" />
         <select
           aria-label="Project"
           value={projectId ?? ""}
@@ -425,53 +436,32 @@ export default function App() {
         <button type="button" onClick={buildProject} disabled={!draft || busy}>
           Build
         </button>
-        {providers && providers.providers.length > 1 ? (
-          <label className="provider-select">
-            <span>Provider</span>
-            <select
-              aria-label="Implementation provider"
-              value={provider ?? ""}
-              onChange={(e) => {
-                setProvider(e.target.value);
-                setReasoningEffort(null);
-              }}
-              disabled={busy}
-            >
-              {providers.providers.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.label}
-                  {p.model ? ` (${p.model})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          providers?.providers[0] && (
-            <span className="badge provider" title="Active implementation provider">
-              Provider: {providers.providers[0].label}
-            </span>
-          )
-        )}
-        {activeProvider && activeProvider.reasoning_efforts.length > 0 && (
-          <label className="provider-select">
-            <span>Reasoning</span>
-            <select
-              aria-label="Reasoning effort"
-              value={reasoningEffort ?? ""}
-              onChange={(e) => setReasoningEffort(e.target.value || null)}
-              disabled={busy}
-            >
-              <option value="">
-                default ({activeProvider.reasoning_effort ?? "model default"})
-              </option>
-              {activeProvider.reasoning_efforts.map((effort) => (
-                <option key={effort} value={effort}>
-                  {effort}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <button
+          type="button"
+          className={`icon toolbar-icon${runOpen ? " active" : ""}`}
+          aria-label="Toggle run panel"
+          aria-pressed={runOpen}
+          title={runOpen ? "Hide the Run panel" : "Show the Run panel"}
+          onClick={() => setRunOpen((o) => !o)}
+          disabled={!draft}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <line x1="3" y1="15" x2="21" y2="15" />
+          </svg>
+        </button>
+        <SettingsMenu
+          providers={providers}
+          provider={provider}
+          reasoningEffort={reasoningEffort}
+          disabled={busy}
+          onProvider={(name) => {
+            setProvider(name);
+            setReasoningEffort(null);
+          }}
+          onReasoningEffort={setReasoningEffort}
+        />
       </header>
 
       {notice && (
@@ -491,79 +481,44 @@ export default function App() {
       )}
 
       <div className="body">
-        <aside className="sidebar">
-          <h3>Components</h3>
+        <aside className="sidebar" style={{ width: sidebarWidth }}>
           {draft ? (
-            <ul>
-              {draft.components.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    className={c.id === selectedId ? "selected" : ""}
-                    onClick={() => setTrail([c.id])}
-                  >
-                    {c.name || <em>(unnamed)</em>}
-                    {c.id === draft.root_component ? (
-                      <span className="badge">root</span>
-                    ) : (
-                      graph?.components.some((g) => g.id === c.id && !g.reachable) && (
-                        <span className="badge" title="Not reachable from the root">
-                          unused
-                        </span>
-                      )
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <ProjectTree
+              project={draft}
+              selectedId={selectedId}
+              unreachable={
+                new Set(graph?.components.filter((g) => !g.reachable).map((g) => g.id) ?? [])
+              }
+              onSelect={(id) => {
+                setOpenFile(null);
+                setTrail([id]);
+              }}
+              onChange={setDraft}
+              onCreateComponent={createComponent}
+              onCreateDataclass={createDataclass}
+            />
           ) : (
-            <p className="muted">No project open.</p>
-          )}
-          {draft && (
-            <form className="new-component" onSubmit={addComponent}>
-              <input
-                aria-label="Add component"
-                placeholder="NewComponent"
-                value={newComponent}
-                onChange={(e) => setNewComponent(e.target.value)}
-              />
-              <button type="submit" disabled={!newComponent.trim()}>
-                + Add
-              </button>
-            </form>
-          )}
-          {draft && (
             <>
-              <h3 className="sidebar-heading">Dataclasses</h3>
-              <ul>
-                {draft.dataclasses.map((d) => (
-                  <li key={d.id}>
-                    <button
-                      type="button"
-                      className={d.id === selectedId ? "selected" : ""}
-                      onClick={() => setTrail([d.id])}
-                    >
-                      {d.name || <em>(unnamed)</em>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <form className="new-component" onSubmit={addDataclass}>
-                <input
-                  aria-label="Add dataclass"
-                  placeholder="NewDataclass"
-                  value={newDataclass}
-                  onChange={(e) => setNewDataclass(e.target.value)}
-                />
-                <button type="submit" disabled={!newDataclass.trim()}>
-                  + Add
-                </button>
-              </form>
+              <h3>Project</h3>
+              <p className="muted">No project open.</p>
             </>
           )}
+          {draft && (
+            <BuildOutput
+              buildConsole={buildConsole}
+              status={status}
+              open={outputOpen}
+              onToggle={() => setOutputOpen((o) => !o)}
+            />
+          )}
+          {draft && <BuildFiles build={build} openFile={openFile} onOpen={setOpenFile} />}
         </aside>
+        <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} />
+        <div className="workbench">
         <main className="main">
-          {selectedDataclass && draft ? (
+          {openFile && build && build.sources[openFile] !== undefined ? (
+            <CodeViewer build={build} path={openFile} onClose={() => setOpenFile(null)} />
+          ) : selectedDataclass && draft ? (
             <DataclassEditor
               key={selectedDataclass.id}
               dataclass={selectedDataclass}
@@ -613,16 +568,16 @@ export default function App() {
             </div>
           )}
         </main>
-        {draft && (
+        {draft && runOpen && (
           <BuildPanel
-            buildConsole={buildConsole}
-            status={status}
             build={build}
             runResult={runResult}
             running={running}
             onRun={run}
+            onClose={() => setRunOpen(false)}
           />
         )}
+        </div>
       </div>
     </div>
   );

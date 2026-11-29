@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { BuildPanel } from "./BuildPanel";
+import { BuildOutput, BuildPanel } from "./BuildPanel";
 import type { Build } from "./api/types";
 
 const build: Build = {
@@ -35,7 +35,7 @@ describe("BuildPanel", () => {
     const user = userEvent.setup();
     const onRun = vi.fn();
     render(
-      <BuildPanel status={{ kind: "built", success: true, diagnostics: [] }} build={build}
+      <BuildPanel build={build}
         runResult={null} running={false} onRun={onRun} />,
     );
 
@@ -51,23 +51,12 @@ describe("BuildPanel", () => {
     const user = userEvent.setup();
     const onRun = vi.fn();
     render(
-      <BuildPanel status={{ kind: "idle" }} build={build} runResult={null}
+      <BuildPanel build={build} runResult={null}
         running={false} onRun={onRun} />,
     );
     await user.type(screen.getByLabelText("Argument count"), "abc");
     await user.click(screen.getByRole("button", { name: "Run" }));
     expect(onRun).toHaveBeenCalledWith({ name: "", count: "abc", loud: false });
-  });
-
-  it("shows generated source and switches files", async () => {
-    const user = userEvent.setup();
-    render(
-      <BuildPanel status={{ kind: "idle" }} build={build} runResult={null}
-        running={false} onRun={() => {}} />,
-    );
-    expect(screen.getByLabelText("Generated source")).toHaveTextContent("class Application");
-    await user.click(screen.getByRole("tab", { name: "archie_main.py" }));
-    expect(screen.getByLabelText("Generated source")).toHaveTextContent("main()");
   });
 
   it("edits dataclass and list arguments as JSON with a template", async () => {
@@ -92,7 +81,7 @@ describe("BuildPanel", () => {
       },
     };
     render(
-      <BuildPanel status={{ kind: "idle" }} build={structured} runResult={null}
+      <BuildPanel build={structured} runResult={null}
         running={false} onRun={onRun} />,
     );
 
@@ -108,20 +97,29 @@ describe("BuildPanel", () => {
 
   it("shows diagnostics and run results", () => {
     render(
-      <BuildPanel
-        status={{
-          kind: "built",
-          success: false,
-          diagnostics: [{ severity: "error", code: "unsupported_behavior", message: "Nope.", component_id: null, method: null }],
-        }}
-        build={build}
-        runResult={{ status: "success", value: "Hello, Archie!", error: null, stdout: "", stderr: "", exit_code: 0, duration_ms: 12 }}
-        running={false}
-        onRun={() => {}}
-      />,
+      <>
+        <BuildOutput
+          status={{
+            kind: "built",
+            success: false,
+            diagnostics: [{ severity: "error", code: "unsupported_behavior", message: "Nope.", component_id: null, method: null }],
+          }}
+        />
+        <BuildPanel
+          build={build}
+          runResult={{ status: "success", value: "Hello, Archie!", error: null, stdout: "", stderr: "", exit_code: 0, duration_ms: 12 }}
+          running={false}
+          onRun={() => {}}
+        />
+      </>,
     );
     expect(screen.getByText("Build failed.")).toBeInTheDocument();
     expect(screen.getByText("Nope.")).toBeInTheDocument();
     expect(screen.getByLabelText("Run result")).toHaveTextContent("Hello, Archie!");
+  });
+
+  it("asks for a build before running", () => {
+    render(<BuildPanel build={null} runResult={null} running={false} onRun={() => {}} />);
+    expect(screen.getByText("Build the project to run it.")).toBeInTheDocument();
   });
 });

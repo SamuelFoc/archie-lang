@@ -302,6 +302,11 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
             /** Id */
             id: string;
             /** Methods */
@@ -320,6 +325,11 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
             /** Id */
             id: string;
             /** Methods */
@@ -354,6 +364,11 @@ export interface components {
             factories?: components["schemas"]["Method-Input"][];
             /** Fields */
             fields?: components["schemas"]["DataclassField-Input"][];
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
             /** Id */
             id: string;
             /** Methods */
@@ -381,6 +396,11 @@ export interface components {
             factories: components["schemas"]["Method-Output"][];
             /** Fields */
             fields: components["schemas"]["DataclassField-Output"][];
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
             /** Id */
             id: string;
             /** Methods */
@@ -588,6 +608,8 @@ export interface components {
             dataclasses?: components["schemas"]["Dataclass-Input"][];
             /** Entry Method */
             entry_method: string;
+            /** Folders */
+            folders?: string[];
             /** Name */
             name: string;
             /** Root Component */
@@ -609,6 +631,8 @@ export interface components {
             dataclasses: components["schemas"]["Dataclass-Output"][];
             /** Entry Method */
             entry_method: string;
+            /** Folders */
+            folders: string[];
             /** Name */
             name: string;
             /** Root Component */

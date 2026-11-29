@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addMethod, pick } from "./helpers";
+import { addMethod, openGenerated, pick } from "./helpers";
 
 // Layer 6: component state. The Demo provider cannot implement stateful
 // behavior; this verifies editing, persistence, validation and generated
@@ -35,7 +35,7 @@ test("declare state and state access", async ({ page }) => {
   await page.getByLabel("Initial value").fill('["start"]');
   await page.getByRole("button", { name: "Build" }).click();
   await expect(page.getByText("Build succeeded.")).toBeVisible();
-  const source = page.getByLabel("Generated source");
+  const source = await openGenerated(page, "components/application.py");
   await expect(source).toContainText("self.history = ['start']");
   await expect(source).toContainText("self._archie_lock = threading.RLock()");
   await expect(source).toContainText("_archie_saved = (self.history, )");
@@ -45,6 +45,7 @@ test("declare state and state access", async ({ page }) => {
   await expect(page.getByLabel("Run result")).toContainText("Archie", { timeout: 60_000 });
 
   await page.reload();
+  await page.getByRole("tree", { name: "Project structure" }).getByRole("button", { name: /^Application/ }).click();
   await expect(page.getByLabel("Initial value")).toHaveValue('["start"]');
   await expect(page.getByRole("button", { name: "Replaces history" })).toBeAttached();
 });

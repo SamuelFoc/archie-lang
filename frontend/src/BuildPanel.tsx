@@ -158,34 +158,59 @@ function BuildConsole({ state }: { state: ConsoleState }) {
   );
 }
 
-interface BuildPanelProps {
+/** Build progress, result and diagnostics (left sidebar; collapsible). */
+export function BuildOutput({
+  buildConsole = emptyConsole,
+  status,
+  open = true,
+  onToggle,
+}: {
   buildConsole?: ConsoleState;
   status: BuildStatus;
+  open?: boolean;
+  onToggle?: () => void;
+}) {
+  return (
+    <section className="build-output" aria-label="Build output">
+      <div className="tree-header">
+        <button
+          type="button"
+          className="section-toggle"
+          aria-expanded={open}
+          aria-label={open ? "Hide output" : "Show output"}
+          onClick={onToggle}
+        >
+          <span className="folder-toggle-icon">{open ? "▾" : "▸"}</span>
+          <h3>Build output</h3>
+        </button>
+      </div>
+      {open && (
+        <>
+          <BuildConsole state={buildConsole} />
+          <StatusSummary status={status} />
+        </>
+      )}
+    </section>
+  );
+}
+
+interface BuildPanelProps {
   build: Build | null;
   runResult: RunResult | null;
   running: boolean;
   onRun: (args: Record<string, unknown>) => void;
+  onClose?: () => void;
 }
 
-export function BuildPanel({
-  buildConsole = emptyConsole,
-  status,
-  build,
-  runResult,
-  running,
-  onRun,
-}: BuildPanelProps) {
+/** The Run panel at the bottom (like a terminal): inputs left, result right. */
+export function BuildPanel({ build, runResult, running, onRun, onClose }: BuildPanelProps) {
   const manifest = build?.manifest ?? null;
   const show = (type: string) => displayType(type, manifest?.dataclasses ?? []);
   const parameters = manifest?.entry_parameters ?? [];
   const [inputs, setInputs] = useState<Record<string, InputValue>>({});
-  const [file, setFile] = useState<string | null>(null);
 
   useEffect(() => {
     setInputs(initialInputs(manifest?.entry_parameters ?? [], manifest?.dataclasses ?? []));
-    setFile(
-      manifest?.files.find((f) => f !== "archie_main.py" && !f.endsWith("__init__.py")) ?? null,
-    );
   }, [manifest]);
 
   const run = () =>
@@ -196,22 +221,34 @@ export function BuildPanel({
     );
 
   return (
-    <aside className="build-panel" aria-label="Build panel">
-      <section>
-        <h3>Build output</h3>
-        <BuildConsole state={buildConsole} />
-        <StatusSummary status={status} />
-      </section>
-
-      {build && manifest && (
-        <>
-          <section>
-            <h3>Run</h3>
-            <p className="muted">
-              {manifest.entry_method}(
-              {parameters.map((p) => `${p.name}: ${show(p.type)}`).join(", ")}) →{" "}
-              {show(manifest.entry_returns)} · build <code>{manifest.id.slice(0, 8)}</code>
-            </p>
+    <section className="run-panel" aria-label="Run panel">
+      <header className="run-panel-header">
+        <h3>Run</h3>
+        {manifest && (
+          <span className="muted run-signature">
+            {manifest.entry_method}(
+            {parameters.map((p) => `${p.name}: ${show(p.type)}`).join(", ")}) →{" "}
+            {show(manifest.entry_returns)} · build <code>{manifest.id.slice(0, 8)}</code>
+          </span>
+        )}
+        <span className="spacer" />
+        {onClose && (
+          <button
+            type="button"
+            className="icon"
+            aria-label="Close run panel"
+            title="Close"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        )}
+      </header>
+      {!build || !manifest ? (
+        <p className="muted run-empty">Build the project to run it.</p>
+      ) : (
+        <div className="run-body">
+          <div className="run-inputs">
             {parameters.map((p) => (
               <label key={p.name} className="field">
                 <span>
@@ -243,37 +280,21 @@ export function BuildPanel({
                 )}
               </label>
             ))}
+            {parameters.length === 0 && <p className="muted">No arguments.</p>}
             <button type="button" className="primary" onClick={run} disabled={running}>
               {running ? "Running…" : "Run"}
             </button>
-            {runResult && <RunResultView result={runResult} />}
-          </section>
-
-          <section>
-            <h3>Generated Python</h3>
-            <div className="tabs" role="tablist">
-              {manifest.files.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  role="tab"
-                  aria-selected={file === name}
-                  className={file === name ? "selected" : ""}
-                  onClick={() => setFile(name)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            {file && (
-              <pre className="code" aria-label="Generated source">
-                {build.sources[file]}
-              </pre>
+          </div>
+          <div className="run-output">
+            {runResult ? (
+              <RunResultView result={runResult} />
+            ) : (
+              <p className="muted">The result appears here.</p>
             )}
-          </section>
-        </>
+          </div>
+        </div>
       )}
-    </aside>
+    </section>
   );
 }
 

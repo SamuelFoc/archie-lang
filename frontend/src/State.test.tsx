@@ -30,6 +30,7 @@ const counter: Component = {
   id: "counter",
   name: "Counter",
   description: "Counts.",
+  folder: "",
   dependencies: [],
   state: [],
   methods: [

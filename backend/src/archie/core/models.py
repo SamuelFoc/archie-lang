@@ -37,6 +37,13 @@ ComponentId = Annotated[
     str,
     StringConstraints(strict=True, pattern=r"^[a-z][a-z0-9]*([-_][a-z0-9]+)*$"),
 ]
+# Editor organization only (no semantics): "billing/carts". Empty = top level.
+FolderPath = Annotated[
+    str,
+    StringConstraints(
+        strict=True, pattern=r"^([A-Za-z0-9_ -]+(/[A-Za-z0-9_ -]+)*)?$", max_length=200
+    ),
+]
 NonBlankText = Annotated[str, StringConstraints(strict=True), AfterValidator(_nonblank)]
 
 
@@ -140,6 +147,7 @@ class Component(SourceModel):
     id: ComponentId
     name: Identifier
     description: DescriptionText = ""
+    folder: FolderPath = ""
     dependencies: list[Dependency] = Field(default_factory=list, strict=True)
     state: list[StateField] = Field(default_factory=list, strict=True)
     methods: list[Method] = Field(default_factory=list, strict=True)
@@ -189,6 +197,7 @@ class Dataclass(SourceModel):
     id: ComponentId
     name: Identifier
     description: DescriptionText = ""
+    folder: FolderPath = ""
     fields: list[DataclassField] = Field(default_factory=list, strict=True)
     factories: list[Method] = Field(default_factory=list, strict=True)
     methods: list[Method] = Field(default_factory=list, strict=True)
@@ -222,6 +231,8 @@ class ProjectManifest(SourceModel):
     name: NonBlankText
     root_component: ComponentId
     entry_method: Identifier
+    # Editor folders, including empty ones; items name theirs in `folder`.
+    folders: list[FolderPath] = Field(default_factory=list, strict=True)
 
     @model_validator(mode="before")
     @classmethod

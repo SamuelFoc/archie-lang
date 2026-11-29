@@ -106,3 +106,27 @@ def test_saved_files_are_predictable(tmp_path: Path):
 
     assert (tmp_path / "components" / "application.json").read_bytes() == first
     assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_folders_round_trip_and_do_not_affect_files(tmp_path: Path):
+    storage = ProjectStorage()
+    project = storage.load(EXAMPLE_PATH)
+    project.folders = ["greetings", "greetings/formal", "empty"]
+    project.components[1].folder = "greetings"
+
+    storage.save(project, tmp_path)
+
+    assert storage.load(tmp_path) == project
+    # Files stay where they are: folders are editor organization only.
+    assert sorted(p.name for p in (tmp_path / "components").iterdir()) == [
+        "application.json",
+        "greeter.json",
+    ]
+
+
+@pytest.mark.parametrize("folder", ["/x", "x/", "a//b", "../up", "a\\b"])
+def test_invalid_folders(folder):
+    from archie.core.models import Component
+
+    with pytest.raises(ValueError):
+        Component(id="c", name="C", folder=folder)

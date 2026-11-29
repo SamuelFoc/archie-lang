@@ -32,3 +32,25 @@ export async function addParameter(page: Page, name: string, type = "String") {
   await draft.press("Enter");
   if (type !== "String") await pick(page, "Parameter type", type);
 }
+
+/** Create a component, dataclass or folder via the tree header (VS Code style). */
+export async function createInTree(
+  page: Page,
+  kind: "component" | "dataclass" | "folder",
+  name: string,
+) {
+  await page.getByRole("button", { name: `New ${kind}` }).click();
+  const input = page.getByLabel(`Add ${kind}`);
+  await input.fill(name);
+  await input.press("Enter");
+}
+
+/** Open a generated file from the sidebar's BUILD section (collapsed by default). */
+export async function openGenerated(page: Page, path: string) {
+  const section = page.getByRole("region", { name: "Build files" });
+  const show = section.getByRole("button", { name: "Show generated files" });
+  if (await show.isVisible()) await show.click();
+  const name = path.split("/").pop()!;
+  await section.getByRole("button", { name, exact: true }).click();
+  return page.getByLabel("Generated source");
+}

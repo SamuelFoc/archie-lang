@@ -36,9 +36,10 @@ function fakeBackend() {
         name,
         root_component: "application",
         entry_method: "run",
+        folders: [],
         dataclasses: [],
         components: [
-          { id: "application", name: "Application", description: "", dependencies: [], state: [], methods: [] },
+          { id: "application", name: "Application", description: "", folder: "", dependencies: [], state: [], methods: [] },
         ],
       };
       projects.set(id, project);
@@ -188,7 +189,8 @@ describe("Archie IDE", () => {
     render(<App />);
     await user.type(screen.getByLabelText("New project name"), "Roots");
     await user.click(screen.getByRole("button", { name: "Create" }));
-    await user.type(await screen.findByLabelText("Add component"), "Tool{Enter}");
+    await user.click(await screen.findByRole("button", { name: "New component" }));
+    await user.type(screen.getByLabelText("Add component"), "Tool{Enter}");
     await user.type(await screen.findByLabelText("New method name"), "go{Enter}");
 
     await user.click(screen.getByRole("button", { name: "Make go the entry point" }));
@@ -205,12 +207,14 @@ describe("Archie IDE", () => {
       name: "Saved",
       root_component: "application",
       entry_method: "run",
+      folders: [],
       dataclasses: [],
       components: [
         {
           id: "application",
           name: "Application",
           description: "Entry point.",
+          folder: "",
           dependencies: [],
           state: [],
           methods: [

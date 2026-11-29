@@ -9,6 +9,13 @@ Layers 1–5 and the follow-ups (examples, factory, entry) are committed and
 pushed (up to `66b435b`). Next: Layer 7 (interfaces, configuration, named
 instances). Do not start until the user asks.
 
+UI follow-ups after Layer 6 (2026-11-29): Provider/Reasoning moved into a
+settings popover (`SettingsMenu.tsx`, gear icon); the sidebar is one
+project tree (`ProjectTree.tsx`, `folders.ts`) with folders containing both
+components (C) and dataclasses (D): drag to move, ▸/▾ to fold, double-click
+to rename, ✕ removes a folder (contents move up). Storage: `folder` on items,
+`folders` in `archie.json`; organization only.
+
 ## Layer 6 — done
 
 Backend:

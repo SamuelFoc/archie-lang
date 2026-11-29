@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addMethod, pick } from "./helpers";
+import { addMethod, createInTree, openGenerated, pick } from "./helpers";
 
 // Layer 5: dataclasses. The Demo provider cannot implement dataclass
 // behavior, so this builds a program that returns its (structured) input,
@@ -13,8 +13,7 @@ test("define a dataclass and pass lists of it through a program", async ({ page 
   await page.getByLabel("Component responsibility").fill("Echo prices.");
 
   // Dataclass Money with two fields.
-  await page.getByLabel("Add dataclass").fill("Money");
-  await page.getByLabel("Add dataclass").press("Enter");
+  await createInTree(page, "dataclass", "Money");
   await expect(page.getByLabel("Dataclass name")).toHaveValue("Money");
   await page.getByLabel("Dataclass description").fill("An amount of money.");
   await page.getByLabel("New field name").fill("cents");
@@ -42,9 +41,9 @@ test("define a dataclass and pass lists of it through a program", async ({ page 
 
   await page.getByRole("button", { name: "Build" }).click();
   await expect(page.getByText("Build succeeded.")).toBeVisible();
-  await page.getByRole("tab", { name: "archie_values.py" }).click();
-  await expect(page.getByLabel("Generated source")).toContainText("class Money:");
-  await expect(page.getByLabel("Generated source")).toContainText("cents: int");
+  const source = await openGenerated(page, "archie_values.py");
+  await expect(source).toContainText("class Money:");
+  await expect(source).toContainText("cents: int");
 
   await expect(page.getByText("prices: List[Money]", { exact: true })).toBeVisible();
   await page.getByLabel("Argument prices").fill('[{"cents": 1999, "currency": "EUR"}]');

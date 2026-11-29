@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addMethod } from "./helpers";
+import { addMethod, createInTree, openGenerated } from "./helpers";
 import type { Page } from "@playwright/test";
 
 // Layer 3 demonstration: Application → Greeter composition, navigation, and a
@@ -17,8 +17,7 @@ test("compose Application and Greeter, navigate, and reject cycles", async ({ pa
   await expect(page.getByLabel("Component name")).toHaveValue("Application");
 
   // Greeter
-  await page.getByLabel("Add component").fill("Greeter");
-  await page.getByLabel("Add component").press("Enter");
+  await createInTree(page, "component", "Greeter");
   await expect(page.getByLabel("Component name")).toHaveValue("Greeter");
   await page.getByLabel("Component responsibility").fill("Produce friendly greetings.");
   await fillMethod(page, "greet", "String", "Return a friendly greeting using the supplied name.");
@@ -38,7 +37,8 @@ test("compose Application and Greeter, navigate, and reject cycles", async ({ pa
 
   await page.getByRole("button", { name: "Build" }).click();
   await expect(page.getByText("Build succeeded.")).toBeVisible();
-  await expect(page.getByRole("tab", { name: "components/greeter.py" })).toBeVisible();
+  await expect(await openGenerated(page, "components/greeter.py")).toContainText("class Greeter:");
+  await page.getByRole("button", { name: "Close file" }).click();
   await page.getByLabel("Argument name").fill("Archie");
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByLabel("Run result")).toContainText("Hello, Archie!", { timeout: 60_000 });

@@ -9,6 +9,7 @@ const component = (id: string, name: string, deps: Component["dependencies"] = [
   id,
   name,
   description: "",
+  folder: "",
   dependencies: deps,
   state: [],
   methods: [],
