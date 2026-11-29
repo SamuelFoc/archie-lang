@@ -1,7 +1,8 @@
 """The ImplementationProvider interface.
 
-The compiler owns the program structure (classes, signatures, entry point).
-A provider only supplies the body of one method at a time.
+The compiler owns the program structure (classes, signatures, constructors,
+dependency wiring, entry point). A provider only supplies the body of one
+method at a time, plus the standard-library imports that body needs.
 """
 
 from dataclasses import dataclass
@@ -22,20 +23,6 @@ class DependencyContract:
 
 
 @dataclass(frozen=True)
-class ImplementationRequest:
-    """Specification and compilation context for one method.
-
-    Only the component's own contracts and its direct dependencies' public
-    contracts are included; never other components or implementations.
-    """
-
-    target: str
-    component: Component
-    method: Method
-    dependencies: list[DependencyContract] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
 class Implementation:
     """A method body (target-language source, unindented) and its imports."""
 
@@ -43,11 +30,39 @@ class Implementation:
     imports: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class ImplementationRequest:
+    """Specification and compilation context for one method.
+
+    Only the component's own contracts and its direct dependencies' public
+    contracts are included; never other components or implementations.
+    On a repair attempt, `previous` and `problems` describe the rejected
+    implementation.
+    """
+
+    target: str
+    component: Component
+    method: Method
+    dependencies: list[DependencyContract] = field(default_factory=list)
+    allowed_imports: tuple[str, ...] = ()
+    previous: Implementation | None = None
+    problems: tuple[str, ...] = ()
+
+
 class UnsupportedBehaviorError(Exception):
-    """The provider cannot implement the requested behavior."""
+    """The provider cannot implement the behavior as specified.
+
+    Not retried: the specification must change.
+    """
+
+
+class ProviderError(Exception):
+    """The provider failed (network, authentication, quota...)."""
 
 
 class ImplementationProvider(Protocol):
     name: str
+    label: str
+    model: str | None
 
     def implement(self, request: ImplementationRequest) -> Implementation: ...

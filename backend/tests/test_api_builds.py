@@ -39,8 +39,19 @@ def save_project(client: TestClient, methods: list[dict], description="Entry.") 
     return created["id"]
 
 
-def test_provider(client):
-    assert client.get("/provider").json() == {"name": "demo"}
+def test_providers(client):
+    assert client.get("/providers").json() == {
+        "default": "demo",
+        "providers": [
+            {
+                "name": "demo",
+                "label": "Demo",
+                "model": None,
+                "reasoning_efforts": [],
+                "reasoning_effort": None,
+            }
+        ],
+    }
 
 
 def test_validate_reports_diagnostics(client):
@@ -222,3 +233,107 @@ def test_graph_endpoint_reports_cycles(client):
     assert graph["construction_order"] is None
     assert build["success"] is False
     assert [d["code"] for d in build["diagnostics"]] == ["circular_dependency"]
+
+
+def test_build_job_streams_events(client):
+    import json as jsonlib
+
+    project_id = save_project(client, [HELLO_RUN])
+
+    job = client.post(f"/projects/{project_id}/builds", json={"provider": "demo"})
+    assert job.status_code == 202
+    job_id = job.json()["id"]
+
+    with client.stream("GET", f"/jobs/{job_id}/events") as response:
+        assert response.headers["content-type"].startswith("text/event-stream")
+        body = "".join(response.iter_text())
+
+    types = [
+        line[len("event: ") :]
+        for line in body.splitlines()
+        if line.startswith("event: ")
+    ]
+    assert types == [
+        "build_started",
+        "generation_started",
+        "method_started",
+        "method_completed",
+        "build_finished",
+        "end",
+    ]
+    end = jsonlib.loads(body.split("event: end\ndata: ")[1].split("\n")[0])
+    assert end["status"] == "succeeded"
+    assert end["result"]["build"]["manifest"]["provider"] == "demo"
+
+    final = client.get(f"/jobs/{job_id}").json()
+    assert final["status"] == "succeeded"
+    assert final["result"]["success"] is True
+
+
+def test_build_job_resumes_after_last_event_id(client):
+    project_id = save_project(client, [HELLO_RUN])
+    job_id = client.post(f"/projects/{project_id}/builds").json()["id"]
+    with client.stream("GET", f"/jobs/{job_id}/events") as response:
+        "".join(response.iter_text())
+
+    with client.stream(
+        "GET", f"/jobs/{job_id}/events", headers={"Last-Event-ID": "3"}
+    ) as r:
+        body = "".join(r.iter_text())
+    assert body.startswith("id: 4\nevent: build_finished")
+
+
+def test_failed_build_job(client):
+    project_id = save_project(client, [{**HELLO_RUN, "description": "Do magic."}])
+    job_id = client.post(f"/projects/{project_id}/builds").json()["id"]
+    with client.stream("GET", f"/jobs/{job_id}/events") as response:
+        body = "".join(response.iter_text())
+
+    assert "event: method_failed" in body
+    job = client.get(f"/jobs/{job_id}").json()
+    assert job["status"] == "failed"
+    assert job["result"]["diagnostics"][0]["code"] == "unsupported_behavior"
+
+
+def test_unknown_provider_and_job(client):
+    project_id = save_project(client, [HELLO_RUN])
+    assert (
+        client.post(
+            f"/projects/{project_id}/builds", json={"provider": "x"}
+        ).status_code
+        == 422
+    )
+    assert client.get("/jobs/missing").status_code == 404
+
+
+def test_build_with_reasoning_effort(tmp_path):
+    from test_llm import Script
+    from test_llm import ok
+
+    from archie.llm.openai_provider import OpenAIImplementationProvider
+
+    script = Script(ok("return 'Hello World'"))
+    llm = OpenAIImplementationProvider(model="m", complete=script)
+    client = TestClient(create_app(tmp_path, providers={"openai": llm}))
+    project_id = save_project(client, [HELLO_RUN])
+
+    body = client.post(
+        f"/projects/{project_id}/build",
+        json={"provider": "openai", "reasoning_effort": "low"},
+    ).json()
+
+    assert body["success"] is True
+    assert body["build"]["manifest"]["reasoning_effort"] == "low"
+    assert script.efforts == ["low"]
+    providers = client.get("/providers").json()["providers"]
+    assert providers[0]["reasoning_efforts"][:3] == ["none", "low", "medium"]
+    bad = client.post(f"/projects/{project_id}/build", json={"reasoning_effort": "x"})
+    assert bad.status_code == 422
+
+
+def test_demo_rejects_reasoning_effort(client):
+    project_id = save_project(client, [HELLO_RUN])
+    response = client.post(
+        f"/projects/{project_id}/build", json={"reasoning_effort": "low"}
+    )
+    assert response.status_code == 422

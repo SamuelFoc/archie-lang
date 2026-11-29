@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 
 import type { Build, Diagnostic, Parameter, RunResult } from "./api/types";
+import type { ConsoleState, MethodProgress } from "./buildConsole";
+import { emptyConsole } from "./buildConsole";
 
 export type BuildStatus =
   | { kind: "idle" }
+  | { kind: "building" }
   | { kind: "validated"; valid: boolean; diagnostics: Diagnostic[] }
   | { kind: "built"; success: boolean; diagnostics: Diagnostic[] };
 
@@ -45,6 +48,9 @@ function StatusSummary({ status }: { status: BuildStatus }) {
   if (status.kind === "idle") {
     return <p className="muted">Validate or build the saved project.</p>;
   }
+  if (status.kind === "building") {
+    return <p role="status">Building…</p>;
+  }
   const ok = status.kind === "validated" ? status.valid : status.success;
   const label =
     status.kind === "validated"
@@ -64,7 +70,63 @@ function StatusSummary({ status }: { status: BuildStatus }) {
   );
 }
 
+const STATUS_LABEL: Record<MethodProgress["status"], string> = {
+  pending: "waiting",
+  generating: "generating…",
+  completed: "done",
+  failed: "failed",
+};
+
+function BuildConsole({ state }: { state: ConsoleState }) {
+  if (!state.provider) return null;
+  const count = (s: MethodProgress["status"]) =>
+    state.methods.filter((m) => m.status === s).length;
+  const repairs = state.methods.reduce((n, m) => n + m.repairs.length, 0);
+  return (
+    <div className="build-console" aria-label="Build console">
+      <p className="muted">
+        Provider: <strong>{state.provider}</strong>
+        {state.model ? ` · model ${state.model}` : ""}
+        {state.reasoningEffort ? ` · reasoning ${state.reasoningEffort}` : ""}
+      </p>
+      {state.methods.length > 0 && (
+        <p className="muted">
+          {count("completed")} done · {count("generating")} generating · {count("pending")}{" "}
+          waiting · {count("failed")} failed · {repairs} repair attempt{repairs === 1 ? "" : "s"}
+        </p>
+      )}
+      <ul className="methods">
+        {state.methods.map((m) => (
+          <li key={`${m.component}.${m.method}`} className={m.status}>
+            <div className="method-line">
+              <code>
+                {m.component}.{m.method}
+              </code>
+              <span className="method-status">
+                {STATUS_LABEL[m.status]}
+                {m.attempts > 1 ? ` (attempt ${m.attempts})` : ""}
+              </span>
+            </div>
+            {m.repairs.map((problems, i) => (
+              <div key={i} className="repair">
+                Attempt {i + 1} rejected: {problems.join(" ")}
+              </div>
+            ))}
+            {m.reason && <div className="reason">{m.reason}</div>}
+          </li>
+        ))}
+      </ul>
+      {state.messages.map((message, i) => (
+        <p key={i} className="muted">
+          {message}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 interface BuildPanelProps {
+  buildConsole?: ConsoleState;
   status: BuildStatus;
   build: Build | null;
   runResult: RunResult | null;
@@ -72,7 +134,14 @@ interface BuildPanelProps {
   onRun: (args: Record<string, unknown>) => void;
 }
 
-export function BuildPanel({ status, build, runResult, running, onRun }: BuildPanelProps) {
+export function BuildPanel({
+  buildConsole = emptyConsole,
+  status,
+  build,
+  runResult,
+  running,
+  onRun,
+}: BuildPanelProps) {
   const manifest = build?.manifest ?? null;
   const parameters = manifest?.entry_parameters ?? [];
   const [inputs, setInputs] = useState<Record<string, InputValue>>({});
@@ -96,6 +165,7 @@ export function BuildPanel({ status, build, runResult, running, onRun }: BuildPa
     <aside className="build-panel" aria-label="Build panel">
       <section>
         <h3>Build output</h3>
+        <BuildConsole state={buildConsole} />
         <StatusSummary status={status} />
       </section>
 

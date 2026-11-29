@@ -60,6 +60,27 @@ test("unsupported descriptions produce a compilation error", async ({ page }) =>
   await page.getByRole("button", { name: "Build" }).click();
 
   await expect(page.getByText("Build failed.")).toBeVisible();
-  await expect(page.getByText("does not support this behavior description")).toBeVisible();
+  await expect(
+    page.locator("ul.diagnostics").getByText("does not support this behavior description"),
+  ).toBeVisible();
+  await expect(page.getByLabel("Build console")).toContainText("failed");
   await expect(page.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
+});
+
+test("build console shows per-method progress", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("New project name").fill("Console");
+  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByLabel("Component responsibility").fill("Entry point.");
+  await page.getByRole("button", { name: "+ Add method" }).click();
+  await page.getByLabel("Method name").fill("run");
+  await page.getByLabel("Return type").selectOption("String");
+  await page.getByLabel("Method description").fill('Return the string "Hi".');
+
+  await page.getByRole("button", { name: "Build" }).click();
+
+  const buildConsole = page.getByLabel("Build console");
+  await expect(buildConsole).toContainText("Provider: Demo");
+  await expect(buildConsole).toContainText("Application.run");
+  await expect(buildConsole).toContainText("1 done");
 });

@@ -39,6 +39,8 @@ def _normalize(description: str) -> str:
 
 class DemoImplementationProvider:
     name = "demo"
+    label = "Demo"
+    model = None
 
     def implement(self, request: ImplementationRequest) -> Implementation:
         method = request.method

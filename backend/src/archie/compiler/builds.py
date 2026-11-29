@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from pydantic import BaseModel
+from pydantic import ConfigDict
 
 from archie.core.models import ArchieType
 from archie.core.models import Parameter
@@ -23,11 +24,16 @@ class BuildNotFoundError(LookupError):
 
 
 class BuildManifest(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     id: str
     project_id: str
     project_name: str
     created_at: datetime
     provider: str
+    model: str | None = None
+    reasoning_effort: str | None = None
+    provider_calls: int = 0
     target: str
     root_component: str
     entry_method: str

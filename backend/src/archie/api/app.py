@@ -1,18 +1,23 @@
 """HTTP API for the Archie IDE."""
 
-import os
+import json
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from typing import Literal
 
 from fastapi import FastAPI
+from fastapi import Header
 from fastapi import HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from pydantic import ConfigDict
 from pydantic import Field
 
+from archie import config
 from archie.compiler.builds import Build
 from archie.compiler.builds import BuildNotFoundError
 from archie.compiler.builds import BuildStore
-from archie.compiler.demo_provider import DemoImplementationProvider
 from archie.compiler.provider import ImplementationProvider
 from archie.core.diagnostics import Diagnostic
 from archie.core.diagnostics import has_errors
@@ -24,16 +29,23 @@ from archie.core.workspace import Workspace
 from archie.runtime.docker import DockerRunner
 from archie.runtime.docker import RunResult
 from archie.services import builds as build_service
+from archie.services.jobs import Job
+from archie.services.jobs import JobManager
 
-DEFAULT_WORKSPACE = Path(__file__).resolve().parents[4] / "workspace"
+# Kept for backward compatibility with earlier imports.
+DEFAULT_WORKSPACE = config.REPO_ROOT / "workspace"
 
 
-class ProjectSummaryOut(BaseModel):
+class ApiModel(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+class ProjectSummaryOut(ApiModel):
     id: str
     name: str
 
 
-class ProjectOut(BaseModel):
+class ProjectOut(ApiModel):
     id: str
     project: Project
 
@@ -42,37 +54,69 @@ class CreateProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=200, pattern=r"\S")
 
 
-class ValidationOut(BaseModel):
+class ValidationOut(ApiModel):
     valid: bool
     diagnostics: list[Diagnostic]
 
 
-class BuildOut(BaseModel):
+class BuildIn(BaseModel):
+    provider: str | None = None
+    # Only for providers that support it; None = the configured default.
+    reasoning_effort: str | None = None
+
+
+class BuildOut(ApiModel):
     success: bool
     diagnostics: list[Diagnostic]
     build: Build | None
+
+
+class JobEventOut(ApiModel):
+    id: int
+    type: str
+    data: dict[str, Any]
+
+
+class JobOut(ApiModel):
+    id: str
+    project_id: str
+    provider: str
+    status: Literal["running", "succeeded", "failed"]
+    events: list[JobEventOut]
+    result: BuildOut | None
 
 
 class RunIn(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
-class ProviderOut(BaseModel):
+class ProviderOut(ApiModel):
     name: str
+    label: str
+    model: str | None
+    # Supported values (empty if not configurable) and the configured
+    # default (None = the model's own default).
+    reasoning_efforts: list[str] = Field(default_factory=list)
+    reasoning_effort: str | None = None
 
 
-class GraphDependencyOut(BaseModel):
+class ProvidersOut(ApiModel):
+    default: str
+    providers: list[ProviderOut]
+
+
+class GraphDependencyOut(ApiModel):
     alias: str
     component_id: str
     missing: bool
 
 
-class GraphDependentOut(BaseModel):
+class GraphDependentOut(ApiModel):
     component_id: str
     alias: str
 
 
-class GraphComponentOut(BaseModel):
+class GraphComponentOut(ApiModel):
     id: str
     name: str
     reachable: bool
@@ -80,7 +124,7 @@ class GraphComponentOut(BaseModel):
     dependents: list[GraphDependentOut]
 
 
-class GraphOut(BaseModel):
+class GraphOut(ApiModel):
     root_component: str
     components: list[GraphComponentOut]
     cycles: list[list[str]]
@@ -91,24 +135,24 @@ class GraphOut(BaseModel):
 def create_app(
     workspace_root: Path | None = None,
     builds_root: Path | None = None,
-    provider: ImplementationProvider | None = None,
+    providers: dict[str, ImplementationProvider] | None = None,
+    default_provider: str | None = None,
     runner: DockerRunner | None = None,
 ) -> FastAPI:
-    if workspace_root is None:
-        workspace_root = Path(os.environ.get("ARCHIE_WORKSPACE", DEFAULT_WORKSPACE))
-    if builds_root is None:
-        # Dot-prefixed, so it can never collide with a project ID.
-        builds_root = Path(os.environ.get("ARCHIE_BUILDS", workspace_root / ".builds"))
-    workspace = Workspace(workspace_root)
-    store = BuildStore(builds_root)
-    provider = provider or DemoImplementationProvider()
+    config.load_env()
+    settings = config.settings(workspace_root, builds_root)
+    if providers is None:
+        providers, default_provider = config.providers()
+    default_provider = default_provider or next(iter(providers))
+    workspace = Workspace(settings.workspace)
+    store = BuildStore(settings.builds)
+    jobs = JobManager()
     if runner is None:
         runner = DockerRunner(
-            image=os.environ.get("ARCHIE_RUNTIME_IMAGE", "python:3.13-slim"),
-            timeout_seconds=float(os.environ.get("ARCHIE_RUN_TIMEOUT", "10")),
+            image=settings.runtime_image, timeout_seconds=settings.run_timeout
         )
 
-    app = FastAPI(title="Archie", version="0.0.3")
+    app = FastAPI(title="Archie", version="0.0.4")
 
     def load(project_id: str) -> Project:
         try:
@@ -122,9 +166,74 @@ def create_app(
         except BuildNotFoundError:
             raise HTTPException(404, f"Build not found: {build_id}") from None
 
-    @app.get("/provider")
-    def get_provider() -> ProviderOut:
-        return ProviderOut(name=provider.name)
+    def select_provider(body: BuildIn | None) -> ImplementationProvider:
+        name = (body.provider if body else None) or default_provider
+        if name not in providers:
+            raise HTTPException(
+                422,
+                f"Provider {name!r} is not configured. Available: "
+                f"{', '.join(providers)}.",
+            )
+        provider = providers[name]
+        effort = body.reasoning_effort if body else None
+        if effort is not None:
+            supported = getattr(provider, "reasoning_efforts", ())
+            if effort not in supported:
+                raise HTTPException(
+                    422,
+                    f"Provider {provider.label} does not support reasoning effort "
+                    f"{effort!r}.",
+                )
+            provider = provider.with_reasoning_effort(effort)
+        return provider
+
+    def run_build(project_id: str, project: Project, provider, emit) -> BuildOut:
+        outcome = build_service.build(
+            project_id,
+            project,
+            provider,
+            store,
+            max_attempts=settings.max_attempts,
+            workers=settings.workers,
+            emit=emit,
+        )
+        return BuildOut(
+            success=outcome.build is not None,
+            diagnostics=outcome.diagnostics,
+            build=outcome.build,
+        )
+
+    def load_job(job_id: str) -> Job:
+        job = jobs.get(job_id)
+        if job is None:
+            raise HTTPException(404, f"Build job not found: {job_id}")
+        return job
+
+    def job_out(job: Job) -> JobOut:
+        return JobOut(
+            id=job.id,
+            project_id=job.project_id,
+            provider=job.provider,
+            status=job.status,
+            events=[JobEventOut(**e) for e in job.events],
+            result=job.result,
+        )
+
+    @app.get("/providers")
+    def get_providers() -> ProvidersOut:
+        return ProvidersOut(
+            default=default_provider,
+            providers=[
+                ProviderOut(
+                    name=p.name,
+                    label=p.label,
+                    model=p.model,
+                    reasoning_efforts=list(getattr(p, "reasoning_efforts", ())),
+                    reasoning_effort=getattr(p, "reasoning_effort", None),
+                )
+                for p in providers.values()
+            ],
+        )
 
     @app.get("/projects")
     def list_projects() -> list[ProjectSummaryOut]:
@@ -189,12 +298,60 @@ def create_app(
         return ValidationOut(valid=not has_errors(diagnostics), diagnostics=diagnostics)
 
     @app.post("/projects/{project_id}/build")
-    def build_project(project_id: str) -> BuildOut:
-        outcome = build_service.build(project_id, load(project_id), provider, store)
-        return BuildOut(
-            success=outcome.build is not None,
-            diagnostics=outcome.diagnostics,
-            build=outcome.build,
+    def build_project(project_id: str, body: BuildIn | None = None) -> BuildOut:
+        """Synchronous build; the IDE uses build jobs instead."""
+        provider = select_provider(body)
+        return run_build(project_id, load(project_id), provider, lambda e, d: None)
+
+    @app.post("/projects/{project_id}/builds", status_code=202)
+    def start_build(project_id: str, body: BuildIn | None = None) -> JobOut:
+        """Start an asynchronous build of the saved project (snapshot taken now)."""
+        provider = select_provider(body)
+        project = load(project_id)
+
+        def work(job: Job):
+            result = run_build(project_id, project, provider, job.emit)
+            job.emit(
+                "build_finished",
+                {
+                    "success": result.success,
+                    "build_id": result.build.manifest.id if result.build else None,
+                },
+            )
+            return ("succeeded" if result.success else "failed"), result
+
+        return job_out(jobs.start(project_id, provider.label, work))
+
+    @app.get("/jobs/{job_id}")
+    def get_job(job_id: str) -> JobOut:
+        return job_out(load_job(job_id))
+
+    @app.get("/jobs/{job_id}/events")
+    def job_events(
+        job_id: str, last_event_id: str | None = Header(default=None)
+    ) -> StreamingResponse:
+        """Server-sent events: one per job event, then `end` with the result."""
+        job = load_job(job_id)
+        start = int(last_event_id) + 1 if (last_event_id or "").isdigit() else 0
+
+        def stream() -> Iterator[str]:
+            index = start
+            while True:
+                events = job.events_after(index, timeout=15)
+                for event in events:
+                    data = json.dumps(event["data"])
+                    yield f"id: {event['id']}\nevent: {event['type']}\ndata: {data}\n\n"
+                index += len(events)
+                if job.done and index >= len(job.events):
+                    yield "event: end\ndata: " + job_out(job).model_dump_json() + "\n\n"
+                    return
+                if not events:
+                    yield ": keep-alive\n\n"
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     @app.get("/builds/{build_id}")
@@ -202,7 +359,7 @@ def create_app(
         return load_build(build_id)
 
     @app.post("/builds/{build_id}/run")
-    def run_build(build_id: str, body: RunIn) -> RunResult:
+    def run_build_endpoint(build_id: str, body: RunIn) -> RunResult:
         build = load_build(build_id)
         try:
             return build_service.run(build, store, runner, body.arguments)

@@ -7,6 +7,7 @@ from typing import Any
 from archie.compiler import python_target
 from archie.compiler.builds import Build
 from archie.compiler.builds import BuildStore
+from archie.compiler.generation import EventSink
 from archie.compiler.provider import ImplementationProvider
 from archie.core.diagnostics import Diagnostic
 from archie.core.diagnostics import has_errors
@@ -36,17 +37,38 @@ class BuildOutcome:
     build: Build | None
 
 
+def _ignore(event: str, data: dict[str, Any]) -> None:
+    pass
+
+
 def build(
     project_id: str,
     project: Project,
     provider: ImplementationProvider,
     store: BuildStore,
+    *,
+    max_attempts: int = 3,
+    workers: int = 1,
+    emit: EventSink = _ignore,
 ) -> BuildOutcome:
+    """Validate, generate and store a build of a source snapshot."""
+    effort = getattr(provider, "reasoning_effort", None)
+    emit(
+        "build_started",
+        {
+            "provider": provider.label,
+            "model": provider.model,
+            "reasoning_effort": effort,
+        },
+    )
     diagnostics = validate(project)
     if has_errors(diagnostics):
+        emit("validation_failed", {"diagnostics": _dump(diagnostics)})
         return BuildOutcome(diagnostics=diagnostics, build=None)
 
-    result = python_target.compile_project(project, provider)
+    result = python_target.compile_project(
+        project, provider, max_attempts=max_attempts, workers=workers, emit=emit
+    )
     diagnostics += result.diagnostics
     if has_errors(diagnostics):
         return BuildOutcome(diagnostics=diagnostics, build=None)
@@ -58,6 +80,9 @@ def build(
         project_id=project_id,
         project_name=project.name,
         provider=provider.name,
+        model=provider.model,
+        reasoning_effort=effort,
+        provider_calls=result.attempts,
         target=python_target.TARGET,
         root_component=root.id,
         entry_method=entry.name,
@@ -65,6 +90,10 @@ def build(
         entry_returns=entry.returns,
     )
     return BuildOutcome(diagnostics=diagnostics, build=created)
+
+
+def _dump(diagnostics: list[Diagnostic]) -> list[dict[str, Any]]:
+    return [d.model_dump() for d in diagnostics]
 
 
 def _matches(value: Any, archie_type: ArchieType) -> Any:

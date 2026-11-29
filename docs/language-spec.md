@@ -187,3 +187,19 @@ The core models can parse and serialize the example. A subsequent loader and sem
   `components` package and additionally rejects component names that shadow
   Python builtins, component IDs that map to the same module name, keyword
   dependency aliases, and parameter names starting with `_c_`.
+- **v0.0.4 (Layer 4):** LLM compilation (§10 is now implemented for Python).
+  Each method is generated independently from its component's identity and
+  responsibility, its signature and behavior, the component's other method
+  contracts and its direct dependencies' public contracts. Generated bodies
+  must pass static checks: valid syntax; imports only from an approved
+  standard-library list (`bisect collections datetime decimal fractions
+  functools heapq itertools json math operator random re statistics string
+  textwrap unicodedata`), declared separately from the body; no `eval`,
+  `exec`, `open`, `getattr`/`setattr` and similar; no dunder attributes; no
+  `global`/`nonlocal`, generators or async; no assignment to `self`
+  attributes (no persistent state); `self.<x>` only for own methods and
+  declared dependency aliases; dependency calls only to their public
+  methods; a value must be returned for non-Void methods. Failing bodies
+  are repaired a limited number of times. A provider may refuse a
+  contradictory specification, which is reported as a compilation error;
+  specifications are never modified.

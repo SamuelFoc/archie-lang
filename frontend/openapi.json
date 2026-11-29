@@ -32,6 +32,34 @@
         "title": "Build",
         "type": "object"
       },
+      "BuildIn": {
+        "properties": {
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          }
+        },
+        "title": "BuildIn",
+        "type": "object"
+      },
       "BuildManifest": {
         "properties": {
           "created_at": {
@@ -64,6 +92,17 @@
             "title": "Id",
             "type": "string"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "project_id": {
             "title": "Project Id",
             "type": "string"
@@ -75,6 +114,22 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "provider_calls": {
+            "default": 0,
+            "title": "Provider Calls",
+            "type": "integer"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
           },
           "root_component": {
             "title": "Root Component",
@@ -91,6 +146,9 @@
           "project_name",
           "created_at",
           "provider",
+          "model",
+          "reasoning_effort",
+          "provider_calls",
           "target",
           "root_component",
           "entry_method",
@@ -453,6 +511,82 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "JobEventOut": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "data"
+        ],
+        "title": "JobEventOut",
+        "type": "object"
+      },
+      "JobOut": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/JobEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "provider",
+          "status",
+          "events",
+          "result"
+        ],
+        "title": "JobOut",
+        "type": "object"
+      },
       "Method-Input": {
         "additionalProperties": false,
         "properties": {
@@ -655,15 +789,73 @@
       },
       "ProviderOut": {
         "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "reasoning_efforts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasoning Efforts",
+            "type": "array"
           }
         },
         "required": [
-          "name"
+          "name",
+          "label",
+          "model",
+          "reasoning_efforts",
+          "reasoning_effort"
         ],
         "title": "ProviderOut",
+        "type": "object"
+      },
+      "ProvidersOut": {
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "string"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderOut"
+            },
+            "title": "Providers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "default",
+          "providers"
+        ],
+        "title": "ProvidersOut",
         "type": "object"
       },
       "RunIn": {
@@ -807,7 +999,7 @@
   },
   "info": {
     "title": "Archie",
-    "version": "0.0.3"
+    "version": "0.0.4"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -852,7 +1044,7 @@
     },
     "/builds/{build_id}/run": {
       "post": {
-        "operationId": "run_build_builds__build_id__run_post",
+        "operationId": "run_build_endpoint_builds__build_id__run_post",
         "parameters": [
           {
             "in": "path",
@@ -896,7 +1088,100 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Run Build"
+        "summary": "Run Build Endpoint"
+      }
+    },
+    "/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job"
+      }
+    },
+    "/jobs/{job_id}/events": {
+      "get": {
+        "description": "Server-sent events: one per job event, then `end` with the result.",
+        "operationId": "job_events_jobs__job_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "last-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Job Events"
       }
     },
     "/projects": {
@@ -1045,6 +1330,7 @@
     },
     "/projects/{project_id}/build": {
       "post": {
+        "description": "Synchronous build; the IDE uses build jobs instead.",
         "operationId": "build_project_projects__project_id__build_post",
         "parameters": [
           {
@@ -1057,6 +1343,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BuildIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -1080,6 +1383,63 @@
           }
         },
         "summary": "Build Project"
+      }
+    },
+    "/projects/{project_id}/builds": {
+      "post": {
+        "description": "Start an asynchronous build of the saved project (snapshot taken now).",
+        "operationId": "start_build_projects__project_id__builds_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BuildIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Build"
       }
     },
     "/projects/{project_id}/graph": {
@@ -1160,22 +1520,22 @@
         "summary": "Validate Project"
       }
     },
-    "/provider": {
+    "/providers": {
       "get": {
-        "operationId": "get_provider_provider_get",
+        "operationId": "get_providers_providers_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProviderOut"
+                  "$ref": "#/components/schemas/ProvidersOut"
                 }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": "Get Provider"
+        "summary": "Get Providers"
       }
     }
   }

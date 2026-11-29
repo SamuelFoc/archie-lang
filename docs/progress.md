@@ -4,10 +4,76 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 3 — Component composition (v0.0.3): implemented, awaiting user
-testing.** Layers 1 and 2 are committed (`7f7d495`, `b6650e3`).
-Next: Layer 4 (real LLM compilation). Do not start it until the user has
-tested Layer 3.
+**Layer 4 — Real LLM compilation (v0.0.4): implemented; real-provider
+verification pending credentials.** Layers 1–3 are committed (`7f7d495`,
+`b6650e3`, `576e865`).
+Next: proposed "Interfaces" layer, then Layer 5 (incremental compilation) —
+see Roadmap notes. Do not start until the user has tested Layer 4.
+
+## Roadmap notes
+
+- **Interfaces (agreed with the user, 2026-11-29):** interfaces are required.
+  Recommended timing: a new layer after Layer 4 and before Layer 5, so the
+  incremental cache keys are designed around interface contracts. Not yet
+  added to `implementation-plan.md`; confirm with the user first.
+  Inheritance stays out of scope (composition + interfaces instead).
+
+## Layer 4 — done
+
+Backend:
+- `compiler/provider.py` — `ImplementationProvider` now has `name`, `label`,
+  `model`. `ImplementationRequest` adds `allowed_imports`, `previous` and
+  `problems` (repair context). New `ProviderError` (not retried) besides
+  `UnsupportedBehaviorError` (spec must change; not retried).
+- `compiler/checks.py` — AST checks on generated bodies (see spec §14 v0.0.4)
+  and `ALLOWED_IMPORTS`. Applied to every provider, including Demo. Not a
+  security boundary; Docker isolation remains mandatory.
+- `compiler/generation.py` — per-method generation with check → repair loop
+  (`ARCHIE_MAX_ATTEMPTS`, default 3), parallel workers
+  (`ARCHIE_GENERATION_WORKERS`, default 4) and events: `generation_started`,
+  `method_started`, `method_repair`, `method_completed`, `method_failed`.
+- `compiler/python_target.py` split into `plan_requests` (one request per
+  reachable method, only direct dependency contracts), `generate`,
+  `assemble`/`render_component` (deterministic).
+- `llm/prompt.py` — instructions and per-method context (`PROMPT_VERSION`).
+- `llm/openai_provider.py` — `OpenAIImplementationProvider`: Responses API
+  `responses.parse` with structured output `GeneratedMethod{body, imports,
+  problem}`, `store=False`; OpenAI errors mapped to readable
+  `ProviderError`s. A completion function can be injected (tests).
+- `config.py` — loads repo-root `.env` (no override); providers: Demo always,
+  OpenAI when `OPENAI_API_KEY` and `ARCHIE_OPENAI_MODEL` are set; default
+  `ARCHIE_PROVIDER` or openai-if-configured. No default model on purpose.
+- `services/jobs.py` — in-memory background build jobs with event logs.
+- API: `GET /providers` (replaces `/provider`; never returns secrets),
+  `POST /projects/{id}/builds {provider?}` → 202 job (source snapshot taken
+  at start), `GET /jobs/{id}`, `GET /jobs/{id}/events` (SSE, supports
+  `Last-Event-ID`, ends with an `end` event carrying the job). Synchronous
+  `POST /projects/{id}/build` kept. Build manifests record `model` and
+  `provider_calls`.
+
+Frontend:
+- Provider selector when several providers are configured (badge otherwise).
+- Build uses a job + `EventSource`; `src/buildConsole.ts` folds events into
+  per-method status (waiting / generating / done / failed), repair attempts
+  with the rejected problems, provider errors, totals.
+
+Configuration follow-up: `ARCHIE_OPENAI_REASONING_EFFORT` (none … max; empty =
+model default) plus a per-build "Reasoning" selector (`BuildIn.reasoning_effort`,
+recorded in the manifest and build console; rejected for providers without
+support). Relative `ARCHIE_WORKSPACE`/`ARCHIE_BUILDS` resolve from the repo
+root. The Vite dev server reads `ARCHIE_*` from the root `.env` (nothing is
+exposed to browser code). `ARCHIE_LOAD_DOTENV=0` disables `.env` loading
+(Playwright uses it). `.env.example` lists every setting with its default.
+
+Tests never make paid calls: an autouse fixture ignores `.env` and strips
+`OPENAI_*`/`ARCHIE_*`; Playwright forces `ARCHIE_PROVIDER=demo`. Opt-in real
+smoke test: `ARCHIE_LLM_SMOKE_TEST=1` (WordCounter → 3, run in Docker).
+
+Verification (2026-11-29): backend 132 pytest tests pass (1 skipped: real
+LLM smoke test); ruff clean; frontend typecheck, 14 Vitest tests, build and
+6 Playwright tests pass. **Not verified: real OpenAI compilation (no
+credentials in this environment)** — the Layer 4 browser demo (WordCounter)
+must be run by the user.
 
 ## Layer 3 — done
 
@@ -177,6 +243,10 @@ save, reload, verify).
   validation reports them as missing dependencies.
 - The build panel shows the last build of this browser session; build
   history and staleness markers arrive in Layer 5.
+- Build jobs live in memory; a backend restart forgets running jobs (stored
+  builds are kept).
+- The LLM sees only contracts, so behavior is only as precise as the
+  descriptions. Static checks are heuristics; Docker is the boundary.
 - Runs are synchronous HTTP requests (first run may pull the Docker image,
   which can take a while).
 

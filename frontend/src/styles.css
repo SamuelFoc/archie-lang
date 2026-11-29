@@ -101,3 +101,16 @@ pre.code {
 .new-component input { min-width: 0; flex: 1; }
 .breadcrumbs { max-width: 860px; margin-bottom: 12px; font-size: 14px; }
 ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+
+.provider-select { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #57606a; }
+.build-console { display: flex; flex-direction: column; gap: 4px; }
+.build-console p { margin: 0; font-size: 12px; }
+.methods { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.methods li { padding: 4px 8px; border-radius: 6px; background: #f6f8fa; font-size: 12px; }
+.methods li.completed { background: #dafbe1; }
+.methods li.failed { background: #ffebe9; }
+.methods li.generating { background: #ddf4ff; }
+.method-line { display: flex; justify-content: space-between; gap: 8px; }
+.method-status { color: #57606a; }
+.repair { color: #9a6700; margin-top: 2px; }
+.reason { color: var(--danger); margin-top: 2px; }

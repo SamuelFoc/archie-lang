@@ -24,7 +24,15 @@ export default defineConfig({
       command: `uv run --quiet uvicorn archie.api.app:create_app --factory --port ${backendPort}`,
       cwd: "../backend",
       url: `http://127.0.0.1:${backendPort}/projects`,
-      env: { ARCHIE_WORKSPACE: workspace },
+      // Never make paid LLM calls from automated tests, even if .env has a key.
+      // Ignore the developer's .env entirely: no credentials, demo provider,
+      // throwaway storage.
+      env: {
+        ARCHIE_LOAD_DOTENV: "0",
+        ARCHIE_WORKSPACE: workspace,
+        ARCHIE_BUILDS: join(workspace, ".builds"),
+        ARCHIE_PROVIDER: "demo",
+      },
       reuseExistingServer: false,
     },
     {

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { ApiError, api } from "./api/client";
+import { ApiError, api, followJob } from "./api/client";
+import type { ConsoleState } from "./buildConsole";
+import { applyEvent, emptyConsole } from "./buildConsole";
 import type { BuildStatus } from "./BuildPanel";
 import { BuildPanel } from "./BuildPanel";
 import { ComponentEditor } from "./ComponentEditor";
@@ -10,6 +12,7 @@ import type {
   Graph,
   Project,
   ProjectSummary,
+  Providers,
   RunResult,
 } from "./api/types";
 
@@ -58,7 +61,11 @@ export default function App() {
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [providers, setProviders] = useState<Providers | null>(null);
   const [provider, setProvider] = useState<string | null>(null);
+  // null = the provider's configured default.
+  const [reasoningEffort, setReasoningEffort] = useState<string | null>(null);
+  const [buildConsole, setBuildConsole] = useState<ConsoleState>(emptyConsole);
   const [status, setStatus] = useState<BuildStatus>({ kind: "idle" });
   const [build, setBuild] = useState<Build | null>(null);
   const [runResult, setRunResult] = useState<RunResult | null>(null);
@@ -77,9 +84,12 @@ export default function App() {
   useEffect(() => {
     void refreshProjects();
     api
-      .getProvider()
-      .then((p) => setProvider(p.name))
-      .catch(() => setProvider(null));
+      .getProviders()
+      .then((p) => {
+        setProviders(p);
+        setProvider(p.default);
+      })
+      .catch(() => setProviders(null));
   }, [refreshProjects]);
 
   const loaded = (id: string, project: Project) => {
@@ -131,6 +141,7 @@ export default function App() {
 
   const resetBuild = () => {
     setStatus({ kind: "idle" });
+    setBuildConsole(emptyConsole);
     setBuild(null);
     setRunResult(null);
   };
@@ -198,7 +209,17 @@ export default function App() {
 
   const buildProject = () =>
     withSavedProject(async (id) => {
-      const result = await api.buildProject(id);
+      setBuildConsole(emptyConsole);
+      setStatus({ kind: "building" });
+      const job = await api.startBuild(id, provider, activeProvider?.reasoning_efforts.length ? reasoningEffort : null);
+      const final = await followJob(job.id, (event) =>
+        setBuildConsole((current) => applyEvent(current, event)),
+      );
+      const result = final.result;
+      if (!result) {
+        setStatus({ kind: "built", success: false, diagnostics: [] });
+        return;
+      }
       setStatus({ kind: "built", success: result.success, diagnostics: result.diagnostics });
       if (result.build) {
         setBuild(result.build);
@@ -227,6 +248,8 @@ export default function App() {
       components: draft.components.map((c) => (c.id === updated.id ? updated : c)),
     });
   };
+
+  const activeProvider = providers?.providers.find((p) => p.name === provider) ?? null;
 
   const selectedId = trail[trail.length - 1] ?? null;
   const selected = draft?.components.find((c) => c.id === selectedId) ?? null;
@@ -316,10 +339,52 @@ export default function App() {
         <button type="button" onClick={buildProject} disabled={!draft || busy}>
           Build
         </button>
-        {provider && (
-          <span className="badge provider" title="Active implementation provider">
-            Provider: {provider === "demo" ? "Demo" : provider}
-          </span>
+        {providers && providers.providers.length > 1 ? (
+          <label className="provider-select">
+            <span>Provider</span>
+            <select
+              aria-label="Implementation provider"
+              value={provider ?? ""}
+              onChange={(e) => {
+                setProvider(e.target.value);
+                setReasoningEffort(null);
+              }}
+              disabled={busy}
+            >
+              {providers.providers.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.label}
+                  {p.model ? ` (${p.model})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          providers?.providers[0] && (
+            <span className="badge provider" title="Active implementation provider">
+              Provider: {providers.providers[0].label}
+            </span>
+          )
+        )}
+        {activeProvider && activeProvider.reasoning_efforts.length > 0 && (
+          <label className="provider-select">
+            <span>Reasoning</span>
+            <select
+              aria-label="Reasoning effort"
+              value={reasoningEffort ?? ""}
+              onChange={(e) => setReasoningEffort(e.target.value || null)}
+              disabled={busy}
+            >
+              <option value="">
+                default ({activeProvider.reasoning_effort ?? "model default"})
+              </option>
+              {activeProvider.reasoning_efforts.map((effort) => (
+                <option key={effort} value={effort}>
+                  {effort}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </header>
 
@@ -420,6 +485,7 @@ export default function App() {
         </main>
         {draft && (
           <BuildPanel
+            buildConsole={buildConsole}
             status={status}
             build={build}
             runResult={runResult}

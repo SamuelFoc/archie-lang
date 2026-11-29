@@ -6,10 +6,10 @@ behavior; implementations are generated build artifacts.
 
 - Language specification: [docs/language-spec.md](docs/language-spec.md)
 - Roadmap: [docs/implementation-plan.md](docs/implementation-plan.md)
-- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.3 (Layer 3)**:
-  compose programs from multiple components with dependencies, navigate them
-  in the browser IDE, build them to Python with the Demo provider, and run
-  them in an isolated Docker container.
+- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.4 (Layer 4)**:
+  compose programs from components with dependencies in the browser IDE,
+  compile method implementations with an LLM (OpenAI) or the offline Demo
+  provider, and run them in an isolated Docker container.
 
 ## Requirements
 
@@ -64,10 +64,34 @@ npx playwright install chromium   # first time only
 npm run test:e2e
 ```
 
+## LLM provider (OpenAI)
+
+Copy `.env.example` to `.env` in the repository root and set:
+
+```sh
+OPENAI_API_KEY=sk-...
+ARCHIE_OPENAI_MODEL=<a model that supports structured outputs>
+```
+
+Restart the backend. The toolbar then offers a provider selector
+(OpenAI / Demo) and, for OpenAI, a reasoning-effort selector (default from
+`ARCHIE_OPENAI_REASONING_EFFORT`). All settings are listed with their
+defaults in [.env.example](.env.example); the same `.env` is read by the
+backend and the Vite dev server, and relative paths are relative to the
+repository root. The key stays in the backend: it is never sent to the
+browser or to generated programs. Automated tests never call the API; an
+opt-in smoke test exists:
+
+```sh
+cd backend
+ARCHIE_LLM_SMOKE_TEST=1 uv run --env-file ../.env pytest tests/test_llm.py
+```
+
 ## Demo provider
 
-Layer 2 has no LLM. The Demo provider generates real Python only for these
-behavior descriptions, and reports a compilation error for anything else:
+The offline Demo provider needs no credentials. It generates real Python
+only for these behavior descriptions, and reports a compilation error for
+anything else:
 
 - `Return the string "<text>".`
 - `Return the supplied parameter.` (one parameter, same type as the return)

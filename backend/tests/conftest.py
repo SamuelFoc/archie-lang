@@ -36,6 +36,22 @@ GREET_RUN = {
 }
 
 
+@pytest.fixture(autouse=True)
+def isolated_environment(monkeypatch):
+    """Tests never read .env or real credentials, so they never make paid
+    LLM calls. Opt in explicitly with ARCHIE_LLM_SMOKE_TEST (see test_llm)."""
+    import os
+
+    import archie.config
+
+    monkeypatch.setattr(archie.config, "load_env", lambda: None)
+    if os.environ.get("ARCHIE_LLM_SMOKE_TEST"):
+        return
+    for name in list(os.environ):
+        if name.startswith(("OPENAI_", "ARCHIE_")) and name != "ARCHIE_LLM_SMOKE_TEST":
+            monkeypatch.delenv(name)
+
+
 _docker_available: bool | None = None
 
 

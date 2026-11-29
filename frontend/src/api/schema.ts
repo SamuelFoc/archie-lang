@@ -30,8 +30,45 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run Build */
-        post: operations["run_build_builds__build_id__run_post"];
+        /** Run Build Endpoint */
+        post: operations["run_build_endpoint_builds__build_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job */
+        get: operations["get_job_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/{job_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Job Events
+         * @description Server-sent events: one per job event, then `end` with the result.
+         */
+        get: operations["job_events_jobs__job_id__events_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -83,8 +120,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Build Project */
+        /**
+         * Build Project
+         * @description Synchronous build; the IDE uses build jobs instead.
+         */
         post: operations["build_project_projects__project_id__build_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Build
+         * @description Start an asynchronous build of the saved project (snapshot taken now).
+         */
+        post: operations["start_build_projects__project_id__builds_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -125,15 +185,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/provider": {
+    "/providers": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Provider */
-        get: operations["get_provider_provider_get"];
+        /** Get Providers */
+        get: operations["get_providers_providers_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -159,6 +219,13 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** BuildIn */
+        BuildIn: {
+            /** Provider */
+            provider?: string | null;
+            /** Reasoning Effort */
+            reasoning_effort?: string | null;
+        };
         /** BuildManifest */
         BuildManifest: {
             /**
@@ -175,12 +242,21 @@ export interface components {
             files: string[];
             /** Id */
             id: string;
+            /** Model */
+            model: string | null;
             /** Project Id */
             project_id: string;
             /** Project Name */
             project_name: string;
             /** Provider */
             provider: string;
+            /**
+             * Provider Calls
+             * @default 0
+             */
+            provider_calls: number;
+            /** Reasoning Effort */
+            reasoning_effort: string | null;
             /** Root Component */
             root_component: string;
             /** Target */
@@ -304,6 +380,34 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** JobEventOut */
+        JobEventOut: {
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: number;
+            /** Type */
+            type: string;
+        };
+        /** JobOut */
+        JobOut: {
+            /** Events */
+            events: components["schemas"]["JobEventOut"][];
+            /** Id */
+            id: string;
+            /** Project Id */
+            project_id: string;
+            /** Provider */
+            provider: string;
+            result: components["schemas"]["BuildOut"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "succeeded" | "failed";
+        };
         /** Method */
         "Method-Input": {
             /**
@@ -389,8 +493,23 @@ export interface components {
         };
         /** ProviderOut */
         ProviderOut: {
+            /** Label */
+            label: string;
+            /** Model */
+            model: string | null;
             /** Name */
             name: string;
+            /** Reasoning Effort */
+            reasoning_effort: string | null;
+            /** Reasoning Efforts */
+            reasoning_efforts: string[];
+        };
+        /** ProvidersOut */
+        ProvidersOut: {
+            /** Default */
+            default: string;
+            /** Providers */
+            providers: components["schemas"]["ProviderOut"][];
         };
         /** RunIn */
         RunIn: {
@@ -488,7 +607,7 @@ export interface operations {
             };
         };
     };
-    run_build_builds__build_id__run_post: {
+    run_build_endpoint_builds__build_id__run_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -510,6 +629,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_events_jobs__job_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "last-event-id"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -651,7 +834,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BuildIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -660,6 +847,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BuildOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_build_projects__project_id__builds_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BuildIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobOut"];
                 };
             };
             /** @description Validation Error */
@@ -735,7 +957,7 @@ export interface operations {
             };
         };
     };
-    get_provider_provider_get: {
+    get_providers_providers_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -750,7 +972,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProviderOut"];
+                    "application/json": components["schemas"]["ProvidersOut"];
                 };
             };
         };
@@ -766,4 +988,5 @@ type ReadonlyArray<T> = [
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const archieTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArchieType"]> = ["String", "Integer", "Float", "Boolean", "Void"];
 export const diagnosticSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Diagnostic"]["severity"]> = ["error", "warning"];
+export const jobOutStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["JobOut"]["status"]> = ["running", "succeeded", "failed"];
 export const runResultStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunResult"]["status"]> = ["success", "error", "timeout", "unavailable"];

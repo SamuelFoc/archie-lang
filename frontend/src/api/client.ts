@@ -1,9 +1,10 @@
 import type {
   Build,
-  BuildResponse,
   Graph,
+  Job,
+  JobEvent,
   ProjectInput,
-  Provider,
+  Providers,
   ProjectResponse,
   ProjectSummary,
   RunResult,
@@ -72,13 +73,15 @@ export const api = {
     }),
   getGraph: (id: string) =>
     request<Graph>(`/projects/${encodeURIComponent(id)}/graph`),
-  getProvider: () => request<Provider>("/provider"),
+  getProviders: () => request<Providers>("/providers"),
+  startBuild: (id: string, provider: string | null, reasoningEffort: string | null) =>
+    request<Job>(`/projects/${encodeURIComponent(id)}/builds`, {
+      method: "POST",
+      body: JSON.stringify({ provider, reasoning_effort: reasoningEffort }),
+    }),
+  getJob: (id: string) => request<Job>(`/jobs/${encodeURIComponent(id)}`),
   validateProject: (id: string) =>
     request<ValidationResponse>(`/projects/${encodeURIComponent(id)}/validate`, {
-      method: "POST",
-    }),
-  buildProject: (id: string) =>
-    request<BuildResponse>(`/projects/${encodeURIComponent(id)}/build`, {
       method: "POST",
     }),
   getBuild: (id: string) => request<Build>(`/builds/${encodeURIComponent(id)}`),
@@ -88,3 +91,44 @@ export const api = {
       body: JSON.stringify({ arguments: args }),
     }),
 };
+
+const EVENT_TYPES = [
+  "build_started",
+  "validation_failed",
+  "generation_started",
+  "method_started",
+  "method_repair",
+  "method_completed",
+  "method_failed",
+  "build_finished",
+  "build_error",
+];
+
+/**
+ * Follow a build job's server-sent events until it ends; resolves with the
+ * final job. EventSource reconnects automatically using Last-Event-ID.
+ */
+export function followJob(jobId: string, onEvent: (event: JobEvent) => void): Promise<Job> {
+  return new Promise((resolve, reject) => {
+    const source = new EventSource(`${BASE}/jobs/${encodeURIComponent(jobId)}/events`);
+    for (const type of EVENT_TYPES) {
+      source.addEventListener(type, (message: MessageEvent<string>) => {
+        onEvent({
+          id: Number(message.lastEventId),
+          type,
+          data: JSON.parse(message.data) as Record<string, unknown>,
+        });
+      });
+    }
+    source.addEventListener("end", (message: MessageEvent<string>) => {
+      source.close();
+      resolve(JSON.parse(message.data) as Job);
+    });
+    source.onerror = () => {
+      // Transient errors reconnect; a closed stream means the server is gone.
+      if (source.readyState === EventSource.CLOSED) {
+        reject(new ApiError("Lost connection to the build."));
+      }
+    };
+  });
+}
