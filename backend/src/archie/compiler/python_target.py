@@ -30,6 +30,7 @@ from archie.core.models import ArchieType
 from archie.core.models import Component
 from archie.core.models import Method
 from archie.core.models import Project
+from archie.core.models import Visibility
 
 TARGET = "python"
 ENTRY_FILE = "archie_main.py"
@@ -138,7 +139,12 @@ def plan_requests(project: Project) -> list[ImplementationRequest]:
             DependencyContract(
                 alias=e.alias,
                 component_name=by_id[e.dependency].name,
-                methods=by_id[e.dependency].methods,
+                # Consumers only ever see public methods.
+                methods=[
+                    m
+                    for m in by_id[e.dependency].methods
+                    if m.visibility == Visibility.PUBLIC
+                ],
             )
             for e in graph.direct(component_id)
         ]

@@ -228,3 +228,66 @@ def test_docker_shared_instances(tmp_path, docker_runner):
     result = docker_runner.run(src, {})
     assert result.status == "success", result
     assert result.value is True
+
+
+def test_private_methods_are_hidden_from_consumers():
+    from archie.compiler.python_target import plan_requests
+    from archie.llm.prompt import build_input
+
+    helper = {
+        "name": "normalize",
+        "parameters": [{"name": "name", "type": "String"}],
+        "returns": "String",
+        "description": "Strip surrounding whitespace.",
+        "visibility": "private",
+    }
+    greeter = {**GREETER, "methods": [*GREETER["methods"], helper]}
+    requests = {
+        r.method.name: r for r in plan_requests(make_composed(DELEGATING_APP, greeter))
+    }
+
+    # The consumer's contract of greeter lists only public methods.
+    run = requests["run"]
+    assert [m.name for m in run.dependencies[0].methods] == ["greet"]
+    assert "normalize" not in build_input(run)
+    # The component itself still sees (and may call) its private method.
+    assert "normalize(name: String) -> String (private)" in build_input(
+        requests["greet"]
+    )
+
+
+def test_calling_a_private_dependency_method_is_rejected():
+    from archie.compiler.checks import check_implementation
+    from archie.compiler.provider import Implementation
+    from archie.compiler.python_target import plan_requests
+
+    helper = {**GREETER["methods"][0], "name": "secret", "visibility": "private"}
+    greeter = {**GREETER, "methods": [*GREETER["methods"], helper]}
+    run = next(
+        r
+        for r in plan_requests(make_composed(DELEGATING_APP, greeter))
+        if r.method.name == "run"
+    )
+    problems = check_implementation(
+        Implementation(body="return self.greeter.secret(name=name)"), run
+    )
+    assert any("no public method secret" in p for p in problems)
+
+
+def test_entry_method_must_be_public():
+    app = {
+        **DELEGATING_APP,
+        "methods": [{**DELEGATING_APP["methods"][0], "visibility": "private"}],
+    }
+    assert codes(make_composed(app, GREETER)) == ["private_entry_method"]
+
+
+def test_visibility_defaults_to_public_and_round_trips(tmp_path):
+    from archie.core.models import Method
+
+    assert Method(name="m", returns="Void").visibility == "public"
+    project = ProjectStorage().load(EXAMPLE)  # Files written before visibility existed.
+    assert all(m.visibility == "public" for c in project.components for m in c.methods)
+    project.components[1].methods[0].visibility = "private"
+    ProjectStorage().save(project, tmp_path)
+    assert ProjectStorage().load(tmp_path) == project

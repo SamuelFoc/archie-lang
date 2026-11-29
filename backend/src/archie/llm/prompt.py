@@ -7,7 +7,7 @@ implementations and never writes classes, constructors or wiring.
 from archie.compiler.provider import ImplementationRequest
 from archie.core.models import Method
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 PYTHON_TYPES = {
     "String": "str",
@@ -56,7 +56,8 @@ def _signature(method: Method) -> str:
 
 
 def _contract(method: Method, indent: str = "  ") -> str:
-    lines = [f"{indent}- {_signature(method)}"]
+    private = " (private)" if method.visibility == "private" else ""
+    lines = [f"{indent}- {_signature(method)}{private}"]
     description = " ".join(method.description.split())
     if description:
         lines.append(f"{indent}  Behavior: {description}")

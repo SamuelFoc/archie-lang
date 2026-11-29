@@ -83,21 +83,29 @@ describe("Archie IDE", () => {
     expect(await screen.findByLabelText("Component name")).toHaveValue("Application");
     expect(window.location.hash).toBe("#hello-world");
 
-    await user.click(screen.getByRole("button", { name: "+ Add method" }));
-    const name = screen.getByLabelText("Method name");
-    await user.clear(name);
-    await user.type(name, "run");
-    await user.selectOptions(screen.getByLabelText("Return type"), "String");
+    // Typing into the trailing empty row creates the method.
+    await user.type(screen.getByLabelText("New method name"), "run{Enter}");
+    expect(screen.getByLabelText("Method name")).toHaveValue("run");
+    const returns = screen.getByRole("combobox", { name: "Return type" });
+    expect(returns).toHaveValue("Void");
+    await user.clear(returns);
+    await user.type(returns, "Str{Enter}");
+    expect(returns).toHaveValue("String");
     await user.type(screen.getByLabelText("Method description"), "Return the string Hello World.");
 
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-    expect(screen.getByText("run() → String")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await screen.findByText("All changes saved");
     expect(backend.projects.get("hello-world")?.components[0]?.methods).toEqual([
-      { name: "run", description: "Return the string Hello World.", parameters: [], returns: "String" },
+      {
+        name: "run",
+        description: "Return the string Hello World.",
+        parameters: [],
+        returns: "String",
+        visibility: "public",
+      },
     ]);
   });
 
@@ -106,20 +114,38 @@ describe("Archie IDE", () => {
     render(<App />);
     await user.type(screen.getByLabelText("New project name"), "P");
     await user.click(screen.getByRole("button", { name: "Create" }));
-    await user.click(await screen.findByRole("button", { name: "+ Add method" }));
+    await user.type(await screen.findByLabelText("New method name"), "calc{Enter}");
 
-    await user.click(screen.getByRole("button", { name: "+ Add parameter" }));
-    await user.click(screen.getByRole("button", { name: "+ Add parameter" }));
-    await user.selectOptions(screen.getAllByLabelText("Parameter type")[1]!, "Integer");
-    expect(screen.getByText("method_1(param_1: String, param_2: Integer) → Void")).toBeInTheDocument();
+    // Focus moved into the new method's parameter slot.
+    await waitFor(() => expect(screen.getByLabelText("New parameter name")).toHaveFocus());
+    await user.keyboard("a{Enter}");
+    await user.type(screen.getByLabelText("New parameter name"), "b{Enter}");
+    const types = screen.getAllByRole("combobox", { name: "Parameter type" });
+    expect(types.map((t) => (t as HTMLInputElement).value)).toEqual(["String", "String"]);
+    await user.clear(types[1]!);
+    await user.type(types[1]!, "Int{Enter}");
+    expect(types[1]).toHaveValue("Integer");
+
     // Void is a return type only.
-    expect(screen.getAllByLabelText("Parameter type")[0]).not.toHaveTextContent("Void");
+    await user.clear(types[0]!);
+    await user.type(types[0]!, "Vo");
+    expect(screen.queryByRole("option", { name: "Void" })).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(types[0]).toHaveValue("String");
 
-    await user.click(screen.getByRole("button", { name: "Delete parameter param_1" }));
-    expect(screen.getByText("method_1(param_2: Integer) → Void")).toBeInTheDocument();
+    // Clearing a parameter's name removes it.
+    await user.clear(screen.getAllByLabelText("Parameter name")[0]!);
+    await user.tab();
+    expect(screen.getAllByLabelText("Parameter name").map((i) => (i as HTMLInputElement).value)).toEqual(["b"]);
+
+    // The keyword toggles visibility.
+    await user.click(screen.getByRole("button", { name: "Make method private" }));
+    expect(screen.getByRole("button", { name: "Make method public" })).toHaveTextContent("private method");
+    await user.click(screen.getByRole("button", { name: "Make method public" }));
+    expect(screen.getByRole("button", { name: "Make method private" })).toHaveTextContent(/^method$/);
 
     await user.click(screen.getByRole("button", { name: "Delete method" }));
-    expect(screen.getByText("No methods yet.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Method name")).toBeNull();
   });
 
   it("reopens the project named in the URL", async () => {
@@ -134,7 +160,9 @@ describe("Archie IDE", () => {
           name: "Application",
           description: "Entry point.",
           dependencies: [],
-          methods: [{ name: "run", description: "Say hi.", parameters: [], returns: "String" }],
+          methods: [
+            { name: "run", description: "Say hi.", parameters: [], returns: "String", visibility: "public" },
+          ],
         },
       ],
     });
@@ -152,7 +180,7 @@ describe("Archie IDE", () => {
     render(<App />);
     await user.type(screen.getByLabelText("New project name"), "P");
     await user.click(screen.getByRole("button", { name: "Create" }));
-    await user.click(await screen.findByRole("button", { name: "+ Add method" }));
+    await user.type(await screen.findByLabelText("New method name"), "my{Enter}");
     await user.type(screen.getByLabelText("Method name"), " bad");
 
     await user.click(screen.getByRole("button", { name: "Save" }));

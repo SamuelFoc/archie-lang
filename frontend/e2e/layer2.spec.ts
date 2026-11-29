@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+
+import { addMethod, addParameter } from "./helpers";
 import type { Page } from "@playwright/test";
 
 // Layer 2 demonstration: author, build and run Hello World entirely in the
@@ -21,10 +23,7 @@ test("build and run Hello World, then a greeting", async ({ page }) => {
   await expect(page.getByText("no entry method 'run'")).toBeVisible();
 
   await page.getByLabel("Component responsibility").fill("Provide the entry point.");
-  await page.getByRole("button", { name: "+ Add method" }).click();
-  await page.getByLabel("Method name").fill("run");
-  await page.getByLabel("Return type").selectOption("String");
-  await page.getByLabel("Method description").fill('Return the string "Hello World".');
+  await addMethod(page, "run", { returns: "String", behavior: 'Return the string "Hello World".' });
 
   // Build saves unsaved edits first.
   await page.getByRole("button", { name: "Build" }).click();
@@ -37,8 +36,7 @@ test("build and run Hello World, then a greeting", async ({ page }) => {
   await expect(page.getByLabel("Run result")).toContainText("Hello World", { timeout: 60_000 });
 
   // Accept a name.
-  await page.getByRole("button", { name: "+ Add parameter" }).click();
-  await page.getByLabel("Parameter name").fill("name");
+  await addParameter(page, "name");
   await page
     .getByLabel("Method description")
     .fill("Return a friendly greeting using the supplied name.");
@@ -53,9 +51,7 @@ test("build and run Hello World, then a greeting", async ({ page }) => {
 test("unsupported descriptions produce a compilation error", async ({ page }) => {
   await createProject(page, "Unsupported");
   await page.getByLabel("Component responsibility").fill("Entry point.");
-  await page.getByRole("button", { name: "+ Add method" }).click();
-  await page.getByLabel("Method name").fill("run");
-  await page.getByLabel("Method description").fill("Solve world hunger.");
+  await addMethod(page, "run", { behavior: "Solve world hunger." });
 
   await page.getByRole("button", { name: "Build" }).click();
 
@@ -72,10 +68,7 @@ test("build console shows per-method progress", async ({ page }) => {
   await page.getByLabel("New project name").fill("Console");
   await page.getByRole("button", { name: "Create" }).click();
   await page.getByLabel("Component responsibility").fill("Entry point.");
-  await page.getByRole("button", { name: "+ Add method" }).click();
-  await page.getByLabel("Method name").fill("run");
-  await page.getByLabel("Return type").selectOption("String");
-  await page.getByLabel("Method description").fill('Return the string "Hi".');
+  await addMethod(page, "run", { returns: "String", behavior: 'Return the string "Hi".' });
 
   await page.getByRole("button", { name: "Build" }).click();
 

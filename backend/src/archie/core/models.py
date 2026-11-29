@@ -48,6 +48,11 @@ class ArchieType(StrEnum):
     VOID = "Void"
 
 
+class Visibility(StrEnum):
+    PUBLIC = "public"  # Callable by the component and by its consumers.
+    PRIVATE = "private"  # Callable only by the component's own methods.
+
+
 class SourceModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -78,6 +83,7 @@ class Method(SourceModel):
     description: DescriptionText = ""
     parameters: list[Parameter] = Field(default_factory=list, strict=True)
     returns: ArchieType
+    visibility: Visibility = Visibility.PUBLIC
 
     @model_validator(mode="after")
     def validate_parameter_names(self) -> "Method":

@@ -1,98 +1,162 @@
+/* Theme: Light+ / Dark+ inspired. Switch with <html data-theme="dark">. */
 :root {
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 14px;
-  color: #1f2328;
-  background: #f6f8fa;
+  color-scheme: light;
+  color: var(--text);
+  background: var(--surface-2);
+
+  --text: #1f2328;
+  --muted: #57606a;
+  --placeholder: #afb8c1;
+  --surface: #ffffff;
+  --surface-2: #f6f8fa;
+  --hover: #eaeef2;
   --border: #d0d7de;
+  --shadow: rgba(0, 0, 0, 0.12);
   --accent: #0969da;
+  --accent-soft: #ddf4ff;
+  --on-accent: #ffffff;
   --danger: #cf222e;
+  --danger-soft: #ffebe9;
+  --success: #1a7f37;
+  --success-soft: #dafbe1;
+  --warning: #9a6700;
+  --warning-strong: #7d4e00;
+  --warning-soft: #fff8c5;
+  --warning-border: #d4a72c;
+
+  /* Syntax colors (VS Code Light+). */
+  --syn-keyword: #0000ff;
+  --syn-section: #af00db;
+  --syn-class: #267f99;
+  --syn-type: #267f99;
+  --syn-function: #795e26;
+  --syn-variable: #001080;
+  --syn-punct: #393a34;
+  --syn-spec: #ce9178;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text: #d4d4d4;
+  --muted: #9da5b0;
+  --placeholder: #5c6370;
+  --surface: #1e1e1e;
+  --surface-2: #181818;
+  --hover: #2a2d2e;
+  --border: #3c3c3c;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --accent: #3794ff;
+  --accent-soft: #04395e;
+  --on-accent: #ffffff;
+  --danger: #f48771;
+  --danger-soft: #4b1818;
+  --success: #89d185;
+  --success-soft: #1d3b1d;
+  --warning: #cca700;
+  --warning-strong: #e2c08d;
+  --warning-soft: #3d3418;
+  --warning-border: #8a6d1b;
+
+  /* Syntax colors (VS Code Dark+). */
+  --syn-keyword: #569cd6;
+  --syn-section: #c586c0;
+  --syn-class: #4ec9b0;
+  --syn-type: #4ec9b0;
+  --syn-function: #dcdcaa;
+  --syn-variable: #9cdcfe;
+  --syn-punct: #d4d4d4;
+  --syn-spec: #ce9178;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
 button, input, select, textarea { font: inherit; }
 input, select, textarea {
+  color: inherit;
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 5px 8px;
-  background: #fff;
+  background: var(--surface);
 }
 textarea { resize: vertical; width: 100%; }
 button {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 5px 12px;
-  background: #fff;
+  background: var(--surface);
+  color: inherit;
   cursor: pointer;
 }
 button:disabled { opacity: 0.5; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 button.danger { color: var(--danger); }
 button.link { border: none; background: none; color: var(--accent); padding: 0; }
 
 .ide { display: flex; flex-direction: column; height: 100vh; }
 .toolbar {
   display: flex; align-items: center; gap: 12px;
-  padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--border);
+  padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .logo { font-size: 16px; }
 .new-project { display: flex; gap: 6px; }
 .spacer { flex: 1; }
-.status { color: #57606a; }
-.status.dirty { color: #9a6700; font-weight: 600; }
+.status { color: var(--muted); }
+.status.dirty { color: var(--warning); font-weight: 600; }
 
 .notice { padding: 8px 16px; display: flex; gap: 12px; align-items: flex-start; }
 .notice ul { margin: 0; padding-left: 18px; flex: 1; }
-.notice.error { background: #ffebe9; color: var(--danger); }
-.notice.info { background: #ddf4ff; }
+.notice.error { background: var(--danger-soft); color: var(--danger); }
+.notice.info { background: var(--accent-soft); }
 
 .body { display: flex; flex: 1; min-height: 0; }
 .sidebar {
-  width: 220px; background: #fff; border-right: 1px solid var(--border);
+  width: 220px; background: var(--surface); border-right: 1px solid var(--border);
   padding: 12px; overflow-y: auto;
 }
-.sidebar h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; color: #57606a; }
+.sidebar h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
 .sidebar ul { list-style: none; margin: 0; padding: 0; }
 .sidebar li button {
   width: 100%; text-align: left; border: none; display: flex;
   justify-content: space-between; align-items: center;
 }
-.sidebar li button.selected { background: #ddf4ff; }
-.badge { font-size: 11px; color: #57606a; border: 1px solid var(--border); border-radius: 10px; padding: 0 6px; }
+.sidebar li button.selected { background: var(--accent-soft); }
+.badge { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 0 6px; }
 
 .main { flex: 1; overflow-y: auto; padding: 16px 24px; }
 .component-editor { max-width: 860px; display: flex; flex-direction: column; gap: 16px; }
-.card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; }
 .card h2, .section-header h2 { margin: 0 0 8px; font-size: 16px; }
 .method { margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
 .section-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
 .signature { font-size: 13px; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.field > span { font-size: 12px; font-weight: 600; color: #57606a; }
+.field > span { font-size: 12px; font-weight: 600; color: var(--muted); }
 .row { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 4px; }
 .grow { flex: 1; }
-.muted { color: #57606a; }
-.empty { text-align: center; margin-top: 80px; color: #57606a; }
+.muted { color: var(--muted); }
+.empty { text-align: center; margin-top: 80px; color: var(--muted); }
 
-.badge.provider { font-size: 12px; padding: 2px 8px; background: #fff8c5; border-color: #d4a72c; color: #7d4e00; }
+.badge.provider { font-size: 12px; padding: 2px 8px; background: var(--warning-soft); border-color: var(--warning-border); color: var(--warning-strong); }
 .build-panel {
-  width: 440px; background: #fff; border-left: 1px solid var(--border);
+  width: 440px; background: var(--surface); border-left: 1px solid var(--border);
   padding: 12px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
 }
-.build-panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; color: #57606a; }
+.build-panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
 .build-panel section { display: flex; flex-direction: column; gap: 6px; }
 .build-panel section > button.primary { align-self: flex-start; }
-.result-ok { color: #1a7f37; font-weight: 600; margin: 0; }
+.result-ok { color: var(--success); font-weight: 600; margin: 0; }
 .result-error { color: var(--danger); font-weight: 600; margin: 0; }
 .diagnostics { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.diagnostics li { padding: 6px 8px; border-radius: 6px; background: #f6f8fa; }
-.diagnostics li.error { background: #ffebe9; }
-.diagnostics li.warning { background: #fff8c5; }
+.diagnostics li { padding: 6px 8px; border-radius: 6px; background: var(--surface-2); }
+.diagnostics li.error { background: var(--danger-soft); }
+.diagnostics li.warning { background: var(--warning-soft); }
 .severity { font-weight: 600; text-transform: uppercase; font-size: 11px; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .tabs button { font-size: 12px; padding: 2px 8px; }
-.tabs button.selected { background: #ddf4ff; border-color: var(--accent); }
+.tabs button.selected { background: var(--accent-soft); border-color: var(--accent); }
 pre.code {
-  margin: 0; padding: 8px 10px; background: #f6f8fa; border: 1px solid var(--border);
+  margin: 0; padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--border);
   border-radius: 6px; font-size: 12px; overflow-x: auto; white-space: pre;
 }
 .run-result { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
@@ -102,15 +166,202 @@ pre.code {
 .breadcrumbs { max-width: 860px; margin-bottom: 12px; font-size: 14px; }
 ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 
-.provider-select { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #57606a; }
+.provider-select { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .build-console { display: flex; flex-direction: column; gap: 4px; }
 .build-console p { margin: 0; font-size: 12px; }
 .methods { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.methods li { padding: 4px 8px; border-radius: 6px; background: #f6f8fa; font-size: 12px; }
-.methods li.completed { background: #dafbe1; }
-.methods li.failed { background: #ffebe9; }
-.methods li.generating { background: #ddf4ff; }
+.methods li { padding: 4px 8px; border-radius: 6px; background: var(--surface-2); font-size: 12px; }
+.methods li.completed { background: var(--success-soft); }
+.methods li.failed { background: var(--danger-soft); }
+.methods li.generating { background: var(--accent-soft); }
 .method-line { display: flex; justify-content: space-between; gap: 8px; }
-.method-status { color: #57606a; }
-.repair { color: #9a6700; margin-top: 2px; }
+.method-status { color: var(--muted); }
+.repair { color: var(--warning); margin-top: 2px; }
 .reason { color: var(--danger); margin-top: 2px; }
+
+/* Component editor: one card that reads like a class definition. */
+.class-card {
+  max-width: 860px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px 18px; display: flex; flex-direction: column; gap: 12px;
+}
+.class-header { display: flex; align-items: baseline; gap: 10px; }
+.keyword { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--syn-section); font-size: 15px; }
+.class-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; font-weight: 600;
+  border: 1px solid transparent; background: transparent; padding: 2px 6px; margin-left: -6px;
+}
+.class-name:hover { border-color: var(--border); }
+.class-name:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+button.icon { border: none; background: none; padding: 2px 6px; font-size: 15px; }
+button.icon:hover:not(:disabled) { background: var(--hover); }
+button.icon.danger:hover:not(:disabled) { background: var(--danger-soft); }
+textarea.spec {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--muted);
+  border: 1px solid transparent; background: transparent; padding: 4px 6px; margin-left: -6px;
+}
+textarea.spec:hover { border-color: var(--border); }
+textarea.spec:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.class-section { border-top: 1px solid var(--hover); padding-top: 10px; }
+.class-section h3 {
+  margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+  font-weight: 600; color: var(--syn-section);
+}
+.class-section .section-header { margin-bottom: 6px; }
+.class-card .method {
+  border-left: 3px solid var(--border); padding: 6px 0 6px 12px; margin-bottom: 10px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.class-card .method:focus-within { border-left-color: var(--accent); }
+
+/* Code-like declarations, e.g. `analyzer: CharacterAnalyzer`. */
+.decl {
+  display: flex; align-items: center; gap: 2px; padding: 2px 0 2px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+}
+.decl:hover { background: var(--surface-2); }
+.decl .spacer { flex: 1; }
+.punct { color: var(--muted); margin-right: 6px; }
+.code-input, .code-select {
+  font-family: inherit; font-size: inherit; border: 1px solid transparent;
+  background: transparent; padding: 1px 4px;
+}
+.code-input:hover, .code-select:hover { border-color: var(--border); }
+.code-input:focus, .code-select:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.code-select { cursor: pointer; }
+.type { color: var(--syn-type); }
+.code-select.missing { color: var(--danger); }
+.decl button.icon { opacity: 0.4; }
+.decl:hover button.icon, .decl button.icon:focus { opacity: 1; }
+
+.picker { position: relative; display: inline-block; }
+.suggestions {
+  position: absolute; z-index: 10; top: 100%; left: 0; min-width: 220px; max-height: 240px;
+  overflow-y: auto; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 12px var(--shadow);
+  font-family: system-ui, -apple-system, sans-serif; font-size: 13px;
+}
+.suggestions li { padding: 4px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestions li.active { background: var(--accent-soft); }
+.code-input.link-hint { text-decoration: underline; cursor: pointer; color: var(--accent); }
+.decl.draft .code-input::placeholder { color: var(--placeholder); font-style: italic; }
+.decl.draft .code-input { border-color: transparent; border-bottom: 1px dashed var(--border); }
+.decl.draft .code-input:focus { border-color: var(--accent); }
+.decl-hint { margin: 2px 0 0 12px; font-size: 12px; }
+
+/* Method signatures: `name(param: Type, …) → Type` with behavior below. */
+.class-card .method { border-left: none; padding: 4px 0 4px 12px; margin-bottom: 6px; gap: 2px; }
+.class-card .method:focus-within { background: var(--surface-2); border-radius: 6px; }
+.signature-line {
+  display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+}
+.signature-line .spacer { flex: 1; }
+.signature-line > .punct, .parameter > .punct { margin: 0 1px; }
+.signature-line .arrow { margin: 0 6px; }
+.method-name { font-weight: 600; color: var(--syn-function); }
+.parameter { display: inline-flex; align-items: center; }
+.parameter:last-of-type > .punct:last-child { display: inline; }
+button.icon.mini { font-size: 10px; padding: 0 3px; opacity: 0; }
+.parameter:hover button.icon.mini, .parameter button.icon.mini:focus { opacity: 1; }
+.method .signature-line > button.icon { opacity: 0; }
+.method:hover .signature-line > button.icon, .method .signature-line > button.icon:focus { opacity: 1; }
+.draft-input::placeholder { color: var(--placeholder); font-style: italic; font-weight: normal; }
+.draft-input { border-bottom: 1px dashed var(--border) !important; }
+.draft-input:focus { border-bottom-color: var(--accent) !important; }
+.method textarea.spec { margin-left: 0; padding-left: 4px; }
+.method.draft .punct { color: var(--placeholder); }
+
+/* Tight, code-like signatures. */
+.signature-line .code-input { padding: 1px 1px; }
+.signature-line > .punct, .parameter > .punct { margin: 0; }
+.punct.comma { margin-right: 6px; }
+.punct.colon { margin-right: 4px; }
+.signature-line .arrow { margin: 0 6px; }
+/* The empty parameter slot only appears while working on a method. */
+.method:not(:hover):not(:focus-within) .param-draft { display: none; }
+textarea.spec { resize: none; overflow: hidden; }
+.code-input, .class-name { box-sizing: content-box; }
+
+/* Class body: indented under the `component` line, no dividers. */
+.class-card { gap: 10px; }
+.class-card > .class-section, .class-card > textarea.spec { margin-left: 26px; }
+.class-section { border-top: none; padding-top: 0; }
+.class-card > textarea.spec { width: calc(100% - 26px); }
+/* Specification text lines up with the section headers. */
+.class-card > textarea.spec { margin-left: 20px; width: calc(100% - 20px); }
+
+/* Syntax highlighting of the component card. */
+.class-card .keyword { color: var(--syn-keyword); }
+.class-card .class-name { color: var(--syn-class); }
+.class-section h3 { color: var(--syn-section); }
+.class-card .type, .class-card .code-input.type { color: var(--syn-type); }
+.class-card .method-name, .class-card .code-input.method-name { color: var(--syn-function); }
+.class-card .var-name { color: var(--syn-variable); }
+.class-card .punct { color: var(--syn-punct); }
+
+.class-card textarea.spec::placeholder, .class-card .code-input::placeholder { color: var(--placeholder); }
+.class-card .code-input.missing { color: var(--danger); }
+.code-input.link-hint { color: var(--accent) !important; }
+
+.theme-toggle { font-size: 15px; padding: 3px 9px; }
+
+/* Specifications are the source of an Archie program, not comments:
+   full-contrast prose in the UI font, tied to their signature by a rule. */
+.class-card textarea.spec {
+  font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.45;
+  color: var(--syn-spec); border-left: 2px solid var(--border); border-radius: 0 4px 4px 0;
+  padding: 2px 8px;
+}
+.class-card textarea.spec:focus { border-left-color: var(--accent); }
+.class-card textarea.spec.responsibility { opacity: 0.85; }
+.class-card textarea.spec::placeholder { color: var(--placeholder); font-style: italic; }
+.method textarea.spec { margin: 2px 0 4px; }
+
+/* Dependency graph under the component card (derived, read-only). */
+.graph-view {
+  max-width: 860px; margin-top: 12px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px; position: relative;
+}
+.graph-view > p { margin: 4px 8px; font-size: 13px; }
+.graph-stale { position: absolute; top: 6px; right: 10px; font-size: 12px; }
+.graph-node rect { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.5; }
+.graph-node text {
+  fill: var(--syn-class); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+}
+.graph-node[role="button"] { cursor: pointer; }
+.graph-node[role="button"]:hover rect, .graph-node[role="button"]:focus rect { stroke: var(--accent); }
+.graph-node[role="button"]:focus { outline: none; }
+.graph-node.focus rect { stroke: var(--accent); stroke-width: 2; fill: var(--accent-soft); }
+.graph-node.focus text { font-weight: 700; }
+.graph-node.missing rect { stroke: var(--danger); stroke-dasharray: 4 3; fill: var(--danger-soft); }
+.graph-node.missing text { fill: var(--danger); }
+.graph-node.unreachable { opacity: 0.55; }
+.graph-node .graph-badge { fill: var(--muted); font-family: system-ui, sans-serif; font-size: 10px; }
+.graph-edge { fill: none; stroke: var(--muted); stroke-width: 1.3; }
+.graph-edge.back { stroke: var(--danger); stroke-dasharray: 5 3; }
+.graph-arrow { fill: var(--muted); }
+.graph-arrow.back { fill: var(--danger); }
+.graph-alias {
+  fill: var(--syn-variable); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+  paint-order: stroke; stroke: var(--surface); stroke-width: 4px;
+}
+
+/* `method name(...) → Type`, specification indented beneath it. */
+.class-card .decl-keyword {
+  color: var(--syn-section); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px; font-weight: 600; margin-right: 8px;
+}
+.class-card .method.draft .decl-keyword { opacity: 0.45; }
+.class-section.methods .method { padding-left: 0; }
+.method textarea.spec { margin: 2px 0 6px 24px; width: calc(100% - 24px); }
+
+/* Visibility toggle on the `method` keyword. */
+button.decl-keyword.visibility {
+  border: 1px solid transparent; background: none; padding: 0 3px; margin-left: -4px; border-radius: 4px;
+}
+button.decl-keyword.visibility:hover { border-color: var(--border); }
+.decl-keyword .modifier { color: var(--syn-keyword); }
+/* Keep the delete button in the corner, whatever the signature length. */
+.class-card .method { position: relative; padding-right: 26px; }
+.method .signature-line > button.icon.danger { position: absolute; top: 4px; right: 2px; }
+.graph-note { margin: 4px 8px 2px; font-size: 12px; }

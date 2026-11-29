@@ -609,6 +609,10 @@
           },
           "returns": {
             "$ref": "#/components/schemas/ArchieType"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility",
+            "default": "public"
           }
         },
         "required": [
@@ -640,13 +644,18 @@
           },
           "returns": {
             "$ref": "#/components/schemas/ArchieType"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility",
+            "default": "public"
           }
         },
         "required": [
           "name",
           "description",
           "parameters",
-          "returns"
+          "returns",
+          "visibility"
         ],
         "title": "Method",
         "type": "object"
@@ -994,6 +1003,14 @@
         ],
         "title": "ValidationOut",
         "type": "object"
+      },
+      "Visibility": {
+        "enum": [
+          "public",
+          "private"
+        ],
+        "title": "Visibility",
+        "type": "string"
       }
     }
   },

@@ -1,16 +1,13 @@
 import { expect, test } from "@playwright/test";
+
+import { addMethod } from "./helpers";
 import type { Page } from "@playwright/test";
 
 // Layer 3 demonstration: Application → Greeter composition, navigation, and a
 // circular dependency that blocks compilation.
 
 async function fillMethod(page: Page, name: string, returns: string, behavior: string) {
-  await page.getByRole("button", { name: "+ Add method" }).click();
-  await page.getByLabel("Method name").fill(name);
-  await page.getByLabel("Return type").selectOption(returns);
-  await page.getByRole("button", { name: "+ Add parameter" }).click();
-  await page.getByLabel("Parameter name").fill("name");
-  await page.getByLabel("Method description").fill(behavior);
+  await addMethod(page, name, { returns, parameters: [["name", "String"]], behavior });
 }
 
 test("compose Application and Greeter, navigate, and reject cycles", async ({ page }) => {
@@ -29,7 +26,8 @@ test("compose Application and Greeter, navigate, and reject cycles", async ({ pa
   // Application depends on Greeter
   await page.getByRole("complementary").getByRole("button", { name: /^Application/ }).click();
   await page.getByLabel("Component responsibility").fill("Provide the entry point.");
-  await page.getByRole("button", { name: "+ Add dependency" }).click();
+  await page.getByRole("combobox", { name: "New dependency component" }).fill("Gree");
+  await page.keyboard.press("Enter");
   await expect(page.getByLabel("Dependency alias")).toHaveValue("greeter");
   await fillMethod(
     page,
@@ -46,21 +44,30 @@ test("compose Application and Greeter, navigate, and reject cycles", async ({ pa
   await expect(page.getByLabel("Run result")).toContainText("Hello, Archie!", { timeout: 60_000 });
 
   // Navigate Application → Greeter through the dependency list.
-  await page.getByRole("button", { name: "Open Greeter" }).click();
+  await page
+    .getByRole("combobox", { name: "Dependency component for greeter" })
+    .click({ modifiers: ["ControlOrMeta"] });
   await expect(page.getByLabel("Component name")).toHaveValue("Greeter");
   const crumbs = page.getByRole("navigation", { name: "Breadcrumbs" });
   await expect(crumbs).toHaveText("Application → Greeter");
-  const usedBy = page.getByRole("region", { name: "Used by" });
-  await expect(usedBy).toContainText("Application");
-  await expect(usedBy).toContainText("as greeter");
+  // Reverse dependency, shown in the graph.
+  const greeterGraph = page.getByRole("region", { name: "Dependency graph" });
+  await expect(greeterGraph.getByRole("button", { name: "Open Application" })).toBeVisible();
+  await expect(greeterGraph).toContainText("greeter");
 
   // Create a cycle: Greeter depends on Application.
-  await page.getByRole("button", { name: "+ Add dependency" }).click();
+  await page.getByRole("combobox", { name: "New dependency component" }).fill("Application");
+  await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Build" }).click();
   await expect(page.getByText("Build failed.")).toBeVisible();
   await expect(
     page.getByText("Circular dependency: Application → Greeter → Application."),
   ).toBeVisible();
+
+  // The derived graph shows both components and lets you navigate.
+  const diagram = page.getByRole("region", { name: "Dependency graph" });
+  await expect(diagram.getByRole("button", { name: "Open Application" })).toBeVisible();
+  await expect(diagram.locator(".graph-edge.back")).toHaveCount(1);
 
   // Back via breadcrumb.
   await crumbs.getByRole("button", { name: "Application" }).click();

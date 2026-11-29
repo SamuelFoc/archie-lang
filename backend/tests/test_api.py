@@ -18,6 +18,7 @@ def hello_world_run(project: dict) -> dict:
             "parameters": [],
             "returns": "String",
             "description": 'Return the string "Hello World".',
+            "visibility": "public",
         }
     ]
     return project

@@ -3,9 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, followJob } from "./api/client";
 import type { ConsoleState } from "./buildConsole";
 import { applyEvent, emptyConsole } from "./buildConsole";
+import type { Theme } from "./theme";
+import { applyTheme, initialTheme } from "./theme";
 import type { BuildStatus } from "./BuildPanel";
 import { BuildPanel } from "./BuildPanel";
 import { ComponentEditor } from "./ComponentEditor";
+import { DependencyGraph } from "./DependencyGraph";
 import type {
   Build,
   Component,
@@ -61,6 +64,12 @@ export default function App() {
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    applyTheme(next, true);
+    setTheme(next);
+  };
   const [providers, setProviders] = useState<Providers | null>(null);
   const [provider, setProvider] = useState<string | null>(null);
   // null = the provider's configured default.
@@ -294,6 +303,15 @@ export default function App() {
     <div className="ide">
       <header className="toolbar">
         <strong className="logo">Archie</strong>
+        <button
+          type="button"
+          className="icon theme-toggle"
+          onClick={toggleTheme}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {theme === "dark" ? "☀︎" : "☾"}
+        </button>
         <select
           aria-label="Project"
           value={projectId ?? ""}
@@ -469,10 +487,14 @@ export default function App() {
                 component={selected}
                 components={draft.components}
                 isRoot={selected.id === draft.root_component}
-                graphComponent={graph?.components.find((g) => g.id === selected.id) ?? null}
-                graphStale={dirty}
                 onChange={updateComponent}
                 onDelete={() => deleteComponent(selected)}
+                onNavigate={navigateTo}
+              />
+              <DependencyGraph
+                graph={graph}
+                componentId={selected.id}
+                stale={dirty}
                 onNavigate={navigateTo}
               />
             </>

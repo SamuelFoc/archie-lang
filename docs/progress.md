@@ -7,16 +7,52 @@ Resume point for future sessions. Update at the end of every milestone.
 **Layer 4 — Real LLM compilation (v0.0.4): implemented; real-provider
 verification pending credentials.** Layers 1–3 are committed (`7f7d495`,
 `b6650e3`, `576e865`).
-Next: proposed "Interfaces" layer, then Layer 5 (incremental compilation) —
-see Roadmap notes. Do not start until the user has tested Layer 4.
+Next: Layer 5 (dataclasses). The roadmap was restructured on 2026-11-29 —
+see Roadmap notes. Do not start until the user asks.
 
 ## Roadmap notes
 
-- **Interfaces (agreed with the user, 2026-11-29):** interfaces are required.
-  Recommended timing: a new layer after Layer 4 and before Layer 5, so the
-  incremental cache keys are designed around interface contracts. Not yet
-  added to `implementation-plan.md`; confirm with the user first.
-  Inheritance stays out of scope (composition + interfaces instead).
+Restructured with the user on 2026-11-29 (`implementation-plan.md` updated):
+
+| Layer | Version | Content |
+| --- | --- | --- |
+| 1–4 | v0.0.1–v0.0.4 | Done |
+| 5 | v0.0.5 | **Dataclasses** (+ `List[T]`) |
+| 6 | v0.0.6 | **Component state** |
+| 7 | v0.0.7 | **Interfaces and configuration** (bindings = composition root) |
+| 8 | v0.0.8 | Incremental compilation (was Layer 5) |
+| 9 | v0.0.9 | Declarative method testing (was Layer 6) |
+| 10 | v0.0.10 | Richer capabilities: Optional types etc. (was Layer 7; records → dataclasses) |
+| 11 | v0.1.0 | MVP stabilization (was Layer 8) |
+
+Decisions behind it:
+
+- Two kinds of class. **Component** = unit of behavior, one instance per run,
+  wired by the compiler, in the dependency graph. **Dataclass** = immutable
+  value, created freely at run time, a type (not in the graph); has fields,
+  `constructor`s (the "from_something" factories, returning the dataclass)
+  and methods returning new values; cannot require components. The user
+  chose the name "dataclass"; "component" is kept (not "service": implies
+  networked/stateless, and renaming is costly).
+- No class/static methods on components: every component method already
+  behaves like one (no instance data) and construction belongs to the
+  compiler. Value factories are dataclass constructors.
+- Component state is explicit and declared; no user-written constructors.
+- Interfaces + declared configuration + project-level bindings follow the
+  Go/Rust/C# practice (interfaces, config as data, one composition root).
+- Inheritance stays out of scope.
+- Incremental compilation comes after these so its cache keys cover
+  dataclass definitions, state, interface contracts and configuration.
+
+Private methods (done, 2026-11-29): `Method.visibility` (`public` default /
+`private`), validation `private_entry_method`, private methods excluded from
+dependency contracts (LLM context and checks), marked "(private)" in the
+component's own prompt (`PROMPT_VERSION` 2). IDE: click the `method` keyword
+to toggle `private method`.
+
+UI direction (in progress): the component editor reads like a class
+definition in one card — inline title, responsibility as a comment,
+`requires` / (`state`) / `methods` / `used by` sections.
 
 ## Layer 4 — done
 
@@ -242,7 +278,7 @@ save, reload, verify).
 - Deleting a component leaves dangling references in other components;
   validation reports them as missing dependencies.
 - The build panel shows the last build of this browser session; build
-  history and staleness markers arrive in Layer 5.
+  history and staleness markers arrive in Layer 8 (incremental compilation).
 - Build jobs live in memory; a backend restart forgets running jobs (stored
   builds are kept).
 - The LLM sees only contracts, so behavior is only as precise as the

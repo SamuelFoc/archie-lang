@@ -36,7 +36,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: `npx vite --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+      command: `npx vite --host 127.0.0.1 --port ${frontendPort} --strictPort --bypass-lock`,
       url: `http://127.0.0.1:${frontendPort}`,
       env: { ARCHIE_BACKEND_URL: `http://127.0.0.1:${backendPort}` },
       reuseExistingServer: false,

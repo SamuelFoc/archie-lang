@@ -11,6 +11,7 @@ from collections import Counter
 from archie.core.diagnostics import Diagnostic
 from archie.core.graph import DependencyGraph
 from archie.core.models import Project
+from archie.core.models import Visibility
 
 
 def validate_project(project: Project) -> list[Diagnostic]:
@@ -80,11 +81,21 @@ def validate_project(project: Project) -> list[Diagnostic]:
             "missing_root",
             f"Root component {project.root_component!r} does not exist.",
         )
-    elif not any(m.name == project.entry_method for m in root.methods):
-        error(
-            "missing_entry_method",
-            f"Root component {root.name} has no entry method {project.entry_method!r}.",
-            component_id=root.id,
-        )
+    else:
+        entry = next((m for m in root.methods if m.name == project.entry_method), None)
+        if entry is None:
+            error(
+                "missing_entry_method",
+                f"Root component {root.name} has no entry method "
+                f"{project.entry_method!r}.",
+                component_id=root.id,
+            )
+        elif entry.visibility == Visibility.PRIVATE:
+            error(
+                "private_entry_method",
+                f"Entry method {root.name}.{entry.name} must be public.",
+                component_id=root.id,
+                method=entry.name,
+            )
 
     return diagnostics

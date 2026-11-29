@@ -420,6 +420,8 @@ export interface components {
             /** Parameters */
             parameters?: components["schemas"]["Parameter"][];
             returns: components["schemas"]["ArchieType"];
+            /** @default public */
+            visibility: components["schemas"]["Visibility"];
         };
         /** Method */
         "Method-Output": {
@@ -433,6 +435,8 @@ export interface components {
             /** Parameters */
             parameters: components["schemas"]["Parameter"][];
             returns: components["schemas"]["ArchieType"];
+            /** @default public */
+            visibility: components["schemas"]["Visibility"];
         };
         /** Parameter */
         Parameter: {
@@ -567,6 +571,11 @@ export interface components {
             /** Valid */
             valid: boolean;
         };
+        /**
+         * Visibility
+         * @enum {string}
+         */
+        Visibility: "public" | "private";
     };
     responses: never;
     parameters: never;
@@ -990,3 +999,4 @@ export const archieTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const diagnosticSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Diagnostic"]["severity"]> = ["error", "warning"];
 export const jobOutStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["JobOut"]["status"]> = ["running", "succeeded", "failed"];
 export const runResultStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunResult"]["status"]> = ["success", "error", "timeout", "unavailable"];
+export const visibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Visibility"]> = ["public", "private"];

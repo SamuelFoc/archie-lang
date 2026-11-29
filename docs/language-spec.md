@@ -75,6 +75,7 @@ A method defines behavior, not an implementation.
 | parameters | array of Parameter | Ordered input signature; defaults to empty |
 | returns | type | Required return type |
 | description | string | Behavioral specification; may be blank in drafts |
+| visibility | `public` or `private` | Optional, default `public`. Private methods are callable only by methods of the same component |
 
 A Parameter has `name` and `type` fields. Names must be unique within the method. Overloads, optional/default arguments, variadic arguments and explicit receivers are not supported. The compiler supplies the receiver when required by the target.
 
@@ -203,3 +204,10 @@ The core models can parse and serialize the example. A subsequent loader and sem
   are repaired a limited number of times. A provider may refuse a
   contradictory specification, which is reported as a compilation error;
   specifications are never modified.
+- **Private methods:** a method may declare `"visibility": "private"`
+  (default `"public"`; files without the field stay valid). Private methods
+  can be called only through `self` by methods of the same component. They
+  are not part of the component's contract: consumers' compilation context
+  omits them and calls to them from other components are rejected. The
+  entry method must be public (`private_entry_method`). Visibility is an
+  explicit modifier, not a naming convention, so renaming never changes it.
