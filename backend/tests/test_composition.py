@@ -17,7 +17,7 @@ from archie.core.storage import ProjectStorage
 from archie.services.builds import validate
 
 provider = DemoImplementationProvider()
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "hello-world"
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "v0.0.3-greeter"
 
 
 def codes(project) -> list[str]:

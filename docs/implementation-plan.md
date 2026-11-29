@@ -727,8 +727,9 @@ A dataclass has:
 
 - A name and a description.
 - Typed fields.
-- Constructors: named methods that create a value from other data, for
-  example `parse(text: String) → Money`. They take no instance.
+- Factories: named functions that create a value from other data, for
+  example `parse(text: String) → Money`. They take no instance and return
+  only their own dataclass.
 - Methods: behavior on an instance, for example `add(other: Money) → Money`.
 - Public and private visibility, as for component methods.
 
@@ -753,16 +754,16 @@ Validate:
 
 - Unique type names across components, dataclasses and built-in types.
 - Known field, parameter and return types.
-- Unique field, constructor and method names.
+- Unique field, factory and method names.
 - No cyclic dataclass field definitions without indirection.
-- Constructors return their own dataclass.
+- Factories return their own dataclass.
 
 ## Compiler
 
 Generate deterministically:
 
 - A frozen Python dataclass per Archie dataclass.
-- Constructors as class methods.
+- Factories as class methods.
 - Methods with LLM-generated bodies.
 - JSON serialization and deserialization at the entry-point boundary.
 
@@ -780,7 +781,7 @@ Extend project persistence and the API with dataclass definitions.
 Add dataclasses to the sidebar.
 
 Edit dataclasses in the same class-like card as components:
-`dataclass Money`, fields, `constructor` and `method` signatures with their
+`dataclass Money`, `field`, `factory` and `method` lines with their
 specifications.
 
 Offer dataclasses and `List[...]` in type pickers.
@@ -790,7 +791,7 @@ Generate entry-method inputs for dataclass and list parameters.
 ## Demonstration
 
 Dataclass Money with fields `cents: Integer` and `currency: String`, a
-constructor `parse(text: String) → Money` and methods `add(other: Money) → Money`
+factory `parse(text: String) → Money` and methods `add(other: Money) → Money`
 and `format() → String`.
 
 Component Application with `run(amounts: List[String]) → String`: parse each
@@ -805,7 +806,7 @@ Expected result for `["19.99 EUR", "0.01 EUR"]`:
 ## Acceptance criteria
 
 - Dataclasses can be created and edited in the browser.
-- Values are created through constructors and returned by methods.
+- Values are created through factories and returned by methods.
 - Dataclass instances are immutable in generated code.
 - Structured values cross the runtime boundary as JSON.
 - Existing primitive programs keep working.
@@ -1356,6 +1357,10 @@ Before completing a milestone:
 6. Report limitations and blockers.
 
 Keep previous examples working.
+
+Add one example per version to `examples/`, named `v<version>-<name>`, that
+exercises the features introduced by that version, with an `expected.json`
+of entry arguments and results checked by the automated tests.
 
 Never simulate successful compilation or execution.
 

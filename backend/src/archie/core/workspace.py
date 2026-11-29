@@ -13,7 +13,9 @@ from archie.core.models import Project
 from archie.core.storage import MANIFEST_FILE
 from archie.core.storage import ProjectStorage
 
-PROJECT_ID_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# Lowercase letters and digits, separated by single hyphens or dots (so
+# example folders like `v0.0.5-money` work). `.`/`..` can never match.
+PROJECT_ID_PATTERN = re.compile(r"^[a-z0-9]+([.-][a-z0-9]+)*$")
 MAX_PROJECT_ID_LENGTH = 64
 
 

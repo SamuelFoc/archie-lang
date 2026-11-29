@@ -1,0 +1,44 @@
+{
+    "id": "character-analyzer",
+    "name": "CharacterAnalyzer",
+    "description": "Classify and count the characters of a piece of text.",
+    "dependencies": [],
+    "methods": [
+        {
+            "name": "countUppercase",
+            "description": "Count the uppercase letters in the supplied text, including non-ASCII uppercase letters such as Ä.",
+            "parameters": [
+                {
+                    "name": "text",
+                    "type": "String"
+                }
+            ],
+            "returns": "Integer",
+            "visibility": "public"
+        },
+        {
+            "name": "countDigits",
+            "description": "Count the characters 0-9 in the supplied text.",
+            "parameters": [
+                {
+                    "name": "text",
+                    "type": "String"
+                }
+            ],
+            "returns": "Integer",
+            "visibility": "public"
+        },
+        {
+            "name": "countSymbols",
+            "description": "Count the characters that are neither letters, digits nor whitespace, for example - ! or @.",
+            "parameters": [
+                {
+                    "name": "text",
+                    "type": "String"
+                }
+            ],
+            "returns": "Integer",
+            "visibility": "public"
+        }
+    ]
+}

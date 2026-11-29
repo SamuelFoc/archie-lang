@@ -3,7 +3,7 @@ import { useRef } from "react";
 import type { Dataclass, DataclassField } from "./api/types";
 import { SuggestInput } from "./ComponentPicker";
 import { AutoTextarea, DraftInput, Methods, focusLater } from "./Methods";
-import { typeOptions } from "./typeOptions";
+import { highlightType, typeOptions } from "./typeOptions";
 
 interface DataclassEditorProps {
   dataclass: Dataclass;
@@ -56,12 +56,12 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
       />
 
       <Methods
-        kind="constructor"
+        kind="factory"
         owner="dataclass"
-        methods={dataclass.constructors}
+        methods={dataclass.factories}
         dataclasses={dataclasses}
         fixedReturn={self}
-        onChange={(constructors) => onChange({ ...dataclass, constructors })}
+        onChange={(factories) => onChange({ ...dataclass, factories })}
       />
 
       <Methods
@@ -112,6 +112,7 @@ function Fields({ fields, dataclasses, onChange }: FieldsProps) {
           <SuggestInput
             label="Field type"
             className="type"
+            highlight={highlightType}
             minSize={1}
             value={field.type}
             options={options}

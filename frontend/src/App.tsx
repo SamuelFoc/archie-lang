@@ -258,10 +258,30 @@ export default function App() {
 
   const updateComponent = (updated: Component) => {
     if (!draft) return;
+    let entry = draft.entry_method;
+    if (updated.id === draft.root_component) {
+      const before = draft.components.find((c) => c.id === updated.id)?.methods ?? [];
+      const at = before.findIndex((m) => m.name === entry);
+      const renamed = at >= 0 ? updated.methods[at] : undefined;
+      if (at >= 0 && updated.methods.length === before.length && renamed) {
+        // The entry point is referenced by name: follow renames.
+        entry = renamed.name;
+      } else if (at < 0 && updated.methods.length > before.length) {
+        // No entry point yet: the first method added to the root becomes it.
+        entry = updated.methods[updated.methods.length - 1]?.name ?? entry;
+      }
+    }
     setDraft({
       ...draft,
+      entry_method: entry,
       components: draft.components.map((c) => (c.id === updated.id ? updated : c)),
     });
+  };
+
+  /** Marking a method as entry also makes its component the root. */
+  const makeEntry = (componentId: string, methodName: string) => {
+    if (!draft) return;
+    setDraft({ ...draft, root_component: componentId, entry_method: methodName });
   };
 
   const activeProvider = providers?.providers.find((p) => p.name === provider) ?? null;
@@ -310,7 +330,7 @@ export default function App() {
       ...draft,
       dataclasses: [
         ...draft.dataclasses,
-        { id, name, description: "", fields: [], constructors: [], methods: [] },
+        { id, name, description: "", fields: [], factories: [], methods: [] },
       ],
     });
     setNewDataclass("");
@@ -573,6 +593,8 @@ export default function App() {
                 components={draft.components}
                 dataclasses={draft.dataclasses}
                 isRoot={selected.id === draft.root_component}
+                entryName={selected.id === draft.root_component ? draft.entry_method : null}
+                onMakeEntry={(name) => makeEntry(selected.id, name)}
                 onChange={updateComponent}
                 onDelete={() => deleteComponent(selected)}
                 onNavigate={navigateTo}

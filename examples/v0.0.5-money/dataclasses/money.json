@@ -1,0 +1,52 @@
+{
+    "id": "money",
+    "name": "Money",
+    "description": "An amount of money in one currency, stored as whole cents.",
+    "fields": [
+        {
+            "name": "cents",
+            "type": "Integer",
+            "description": "Amount in hundredths of the currency unit."
+        },
+        {
+            "name": "currency",
+            "type": "String",
+            "description": "Upper-case currency code, e.g. EUR."
+        }
+    ],
+    "factories": [
+        {
+            "name": "parse",
+            "parameters": [
+                {
+                    "name": "text",
+                    "type": "String"
+                }
+            ],
+            "returns": "money",
+            "description": "Parse amounts such as \"19.99 EUR\" or \"EUR 19.99\" into cents and an upper-case currency code. Whole amounts like \"5 EUR\" are allowed. Reject negative amounts and more than two decimal places with a ValueError.",
+            "visibility": "public"
+        }
+    ],
+    "methods": [
+        {
+            "name": "add",
+            "parameters": [
+                {
+                    "name": "other",
+                    "type": "money"
+                }
+            ],
+            "returns": "money",
+            "description": "Return a new amount with both amounts summed. Raise a ValueError if the currencies differ.",
+            "visibility": "public"
+        },
+        {
+            "name": "format",
+            "parameters": [],
+            "returns": "String",
+            "description": "Return the amount with exactly two decimals followed by the currency, for example \"20.00 EUR\".",
+            "visibility": "public"
+        }
+    ]
+}

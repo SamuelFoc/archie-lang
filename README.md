@@ -125,6 +125,6 @@ backend/tests/              pytest
 frontend/src/               React + TypeScript IDE
 frontend/src/api/           generated schema, typed client
 frontend/e2e/               Playwright tests
-examples/hello-world/       example project (two components)
+examples/                   one example per version, e.g. v0.0.5-money (see examples/README.md)
 workspace/                  projects created in the IDE, builds in workspace/.builds (git-ignored)
 ```

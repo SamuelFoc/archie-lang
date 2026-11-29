@@ -53,7 +53,8 @@ describe("Dependencies", () => {
     const app = component("application", "Application");
     render(<Dependencies component={app} components={[app]} onChange={() => {}} onNavigate={() => {}} />);
     expect(screen.queryByLabelText("New dependency component")).toBeNull();
-    expect(screen.getByText(/Create another component/)).toBeInTheDocument();
+    // Nothing to require: the section stays empty instead of showing a hint.
+    expect(screen.queryByText("requires")).toBeNull();
   });
 
   it("navigates into a dependency and flags missing ones", async () => {

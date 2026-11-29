@@ -6,7 +6,7 @@ from archie.core.models import Method
 from archie.core.models import Project
 from archie.core.storage import ProjectStorage
 
-EXAMPLE_PATH = Path(__file__).resolve().parents[2] / "examples" / "hello-world"
+EXAMPLE_PATH = Path(__file__).resolve().parents[2] / "examples" / "v0.0.3-greeter"
 
 
 def test_load_project():
@@ -14,7 +14,7 @@ def test_load_project():
 
     project = storage.load(EXAMPLE_PATH)
 
-    assert project.name == "Hello World"
+    assert project.name == "Greeter"
     assert project.root_component == "application"
     assert project.entry_method == "run"
     assert len(project.components) == 2

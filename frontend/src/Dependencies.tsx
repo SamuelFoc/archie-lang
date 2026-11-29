@@ -52,12 +52,10 @@ export function Dependencies({
     onChange(deps.map((d, i) => (i === index ? dep : d)));
 
   return (
-    <section className="class-section">
-      <div className="section-header">
-        <h3>requires</h3>
-      </div>
+    <section className="class-section" aria-label="Dependencies">
       {deps.map((dep, index) => (
         <div className="decl" key={index}>
+          <span className="decl-keyword">requires</span>
           <input
             aria-label="Dependency alias"
             className="code-input var-name"
@@ -87,12 +85,12 @@ export function Dependencies({
         </div>
       ))}
       {others.length === 0 ? (
-        <p className="muted decl-hint">
-          {deps.length === 0 ? "Nothing; this component is self-contained. " : ""}
-          Create another component to depend on it.
-        </p>
+        deps.length === 0 ? null : (
+          <p className="muted decl-hint">Create another component to require it.</p>
+        )
       ) : (
         <div className="decl draft">
+          <span className="decl-keyword">requires</span>
           <input
             ref={draftNameRef}
             aria-label="New dependency name"

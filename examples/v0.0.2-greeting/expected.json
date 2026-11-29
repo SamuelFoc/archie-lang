@@ -1,0 +1,11 @@
+{
+    "provider": "demo",
+    "runs": [
+        {
+            "arguments": {
+                "name": "Archie"
+            },
+            "result": "Hello, Archie!"
+        }
+    ]
+}

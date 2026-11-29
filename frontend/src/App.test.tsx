@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -139,14 +139,63 @@ describe("Archie IDE", () => {
     await user.tab();
     expect(screen.getAllByLabelText("Parameter name").map((i) => (i as HTMLInputElement).value)).toEqual(["b"]);
 
-    // The keyword toggles visibility.
-    await user.click(screen.getByRole("button", { name: "Make method private" }));
-    expect(screen.getByRole("button", { name: "Make method public" })).toHaveTextContent("private method");
-    await user.click(screen.getByRole("button", { name: "Make method public" }));
-    expect(screen.getByRole("button", { name: "Make method private" })).toHaveTextContent(/^method$/);
+    // The keyword toggles visibility (calc is the entry point, so use another).
+    await user.type(screen.getByLabelText("New method name"), "other{Enter}");
+    const other = within(screen.getByRole("article", { name: "Method other" }));
+    await user.click(other.getByRole("button", { name: "Make method private" }));
+    expect(other.getByRole("button", { name: "Make method public" })).toHaveTextContent("private method");
+    await user.click(other.getByRole("button", { name: "Make method public" }));
+    expect(other.getByRole("button", { name: "Make method private" })).toHaveTextContent(/^method$/);
+    await user.hover(screen.getByRole("article", { name: "Method other" }));
+    await user.click(other.getByRole("button", { name: "Delete method" }));
 
     await user.click(screen.getByRole("button", { name: "Delete method" }));
     expect(screen.queryByLabelText("Method name")).toBeNull();
+  });
+
+  it("marks the entry method and keeps it in sync", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(screen.getByLabelText("New project name"), "Entry");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    // The first method added to the root becomes the entry point.
+    await user.type(await screen.findByLabelText("New method name"), "calc{Enter}");
+    const calc = screen.getByRole("article", { name: "Method calc" });
+    expect(calc).toHaveTextContent(/^entry\s*method/);
+    expect(screen.getByRole("button", { name: "Make method private" })).toBeDisabled();
+
+    // Renaming the entry method keeps it the entry point.
+    const name = screen.getByLabelText("Method name");
+    await user.clear(name);
+    await user.type(name, "main");
+    await user.type(screen.getByLabelText("New method name"), "helper{Enter}");
+    expect(screen.getByRole("article", { name: "Method main" })).toHaveTextContent(/^entry/);
+    expect(screen.getByRole("article", { name: "Method helper" })).not.toHaveTextContent(/^entry/);
+
+    // ▶ moves the entry point.
+    await user.click(screen.getByRole("button", { name: "Make helper the entry point" }));
+    expect(screen.getByRole("article", { name: "Method helper" })).toHaveTextContent(/^entry/);
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("All changes saved");
+    expect(backend.projects.get("entry")?.entry_method).toBe("helper");
+  });
+
+  it("moving the entry point to another component makes it the root", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(screen.getByLabelText("New project name"), "Roots");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await user.type(await screen.findByLabelText("Add component"), "Tool{Enter}");
+    await user.type(await screen.findByLabelText("New method name"), "go{Enter}");
+
+    await user.click(screen.getByRole("button", { name: "Make go the entry point" }));
+
+    expect(screen.getByRole("article", { name: "Method go" })).toHaveTextContent(/^entry/);
+    const sidebar = screen.getAllByRole("complementary")[0]!;
+    expect(within(sidebar).getByRole("button", { name: /^Tool/ })).toHaveTextContent("root");
+    expect(within(sidebar).getByRole("button", { name: /^Application/ })).not.toHaveTextContent("root");
   });
 
   it("reopens the project named in the URL", async () => {

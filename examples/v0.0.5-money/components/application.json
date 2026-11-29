@@ -1,0 +1,20 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Add up amounts of money.",
+    "dependencies": [],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [
+                {
+                    "name": "amounts",
+                    "type": "List[String]"
+                }
+            ],
+            "returns": "String",
+            "description": "Parse each supplied amount with Money.parse, add them all together with Money.add and return the formatted total. The list contains at least one amount.",
+            "visibility": "public"
+        }
+    ]
+}

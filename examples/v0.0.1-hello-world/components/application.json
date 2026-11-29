@@ -1,0 +1,15 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Provide the application entry point.",
+    "dependencies": [],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [],
+            "returns": "String",
+            "description": "Return the string \"Hello World\".",
+            "visibility": "public"
+        }
+    ]
+}

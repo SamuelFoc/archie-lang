@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import type { ReactNode } from "react";
+
 import type { SuggestOption } from "./ComponentPicker";
 import type { Dataclass, DataclassShape } from "./api/types";
 import { ARCHIE_TYPES } from "./api/types";
@@ -27,4 +30,13 @@ export function typeOptions(
     .filter((t) => t.value !== "Void")
     .map((t) => ({ value: `List[${t.value}]`, label: `List[${t.label}]` }));
   return [...scalars, ...lists];
+}
+
+/** Type text with coloured brackets, e.g. List[String]. */
+export function highlightType(text: string): ReactNode {
+  return text.split(/([[\]])/).map((part, i) =>
+    part === "[" || part === "]"
+      ? createElement("span", { key: i, className: "bracket" }, part)
+      : part,
+  );
 }

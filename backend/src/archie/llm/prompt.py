@@ -9,7 +9,7 @@ from archie.core.models import Dataclass
 from archie.core.models import Method
 from archie.core.types import display
 
-PROMPT_VERSION = "3"
+PROMPT_VERSION = "4"
 
 PYTHON_TYPES = {
     "String": "str",
@@ -30,7 +30,7 @@ that it fulfils its natural-language behavior specification.
 Rules:
 - Return only the statements of the method body, without the `def` line and
   without indentation of the outer level. Do not define classes.
-- The method receives `self` (or `cls` for a dataclass constructor) and its
+- The method receives `self` (or `cls` for a dataclass factory) and its
   declared parameters. Use them by name.
 - You may call other methods of the same component as `self.<method>(...)`
   and public methods of direct dependencies as `self.<alias>.<method>(...)`,
@@ -86,8 +86,8 @@ def _dataclass_context(d: Dataclass, names: dict[str, str], own: bool) -> str:
         if f.description.strip():
             lines.append(f"    field {f.name}: {' '.join(f.description.split())}")
     # Private members are visible only inside the dataclass itself.
-    visible = [m for m in d.constructors if own or m.visibility == "public"]
-    lines += [_contract(m, names, "    ", f"constructor {d.name}.") for m in visible]
+    visible = [m for m in d.factories if own or m.visibility == "public"]
+    lines += [_contract(m, names, "    ", f"factory {d.name}.") for m in visible]
     visible = [m for m in d.methods if own or m.visibility == "public"]
     lines += [_contract(m, names, "    ", "method ") for m in visible]
     return "\n".join(lines)
@@ -99,17 +99,17 @@ def build_input(request: ImplementationRequest) -> str:
     names = request.type_names()
     others = [
         m
-        for m in [*owner.methods, *getattr(owner, "constructors", [])]
+        for m in [*owner.methods, *getattr(owner, "factories", [])]
         if m.name != method.name
     ]
     params = [f"{p.name}: {_python_type(p.type, names)}" for p in method.parameters]
-    receiver = "cls" if request.constructor else "self"
+    receiver = "cls" if request.factory else "self"
     returns = _python_type(method.returns, names)
     if request.owner_is_dataclass:
         role = (
-            f"Constructor of dataclass {owner.name}: a @classmethod that creates "
+            f"Factory of dataclass {owner.name}: a @classmethod that creates "
             f"and returns a new {owner.name} (use cls(...) or {owner.name}(...))."
-            if request.constructor
+            if request.factory
             else f"Method of the immutable dataclass {owner.name}. Read fields "
             "through self; never change them. Return new values instead, e.g. "
             "with dataclasses.replace(self, ...)."

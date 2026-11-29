@@ -71,7 +71,7 @@ def check_implementation(
                 f"{', '.join(ALLOWED_IMPORTS)}."
             )
 
-    receiver = "cls" if request.constructor else "self"
+    receiver = "cls" if request.factory else "self"
     params = ", ".join([receiver, *(p.name for p in method.parameters)])
     source = f"def __archie_method({params}):\n" + "".join(
         f"    {line}\n" for line in (impl.body.strip("\n") or "pass").splitlines()
@@ -84,9 +84,9 @@ def check_implementation(
 
     owner = request.component
     own_methods = {m.name for m in owner.methods}
-    # Dataclass methods may read their fields and call constructors.
+    # Dataclass methods may read their fields and call factories.
     own_methods |= {f.name for f in getattr(owner, "fields", [])}
-    own_methods |= {c.name for c in getattr(owner, "constructors", [])}
+    own_methods |= {c.name for c in getattr(owner, "factories", [])}
     deps = {d.alias: {m.name for m in d.methods} for d in request.dependencies}
     returns_value = False
 

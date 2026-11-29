@@ -19,6 +19,8 @@ interface SuggestInputProps {
   className?: string;
   /** Minimum width in characters. */
   minSize?: number;
+  /** Syntax-highlighted rendering of the text, shown while not editing. */
+  highlight?: (text: string) => React.ReactNode;
 }
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -65,6 +67,7 @@ export function SuggestInput({
   onOpen,
   className = "",
   minSize = 6,
+  highlight,
 }: SuggestInputProps) {
   const modifierHeld = useModifierHeld();
   const current = candidates.find((c) => c.value === value);
@@ -126,7 +129,14 @@ export function SuggestInput({
   const unmatched = !open && !current && value !== "";
   const linkable = Boolean(current && onOpen);
   return (
-    <span className="picker">
+    <span className={`picker${highlight && !open ? " highlighted" : ""}`}>
+      {highlight && !open && text && (
+        // An input cannot colour parts of its text: draw a coloured copy over
+        // it (click-through); the real input is used as soon as it is focused.
+        <span className={`code-input picker-overlay ${className}`} aria-hidden="true">
+          {highlight(text)}
+        </span>
+      )}
       <input
         ref={inputRef}
         role="combobox"

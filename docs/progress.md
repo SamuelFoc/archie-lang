@@ -36,8 +36,17 @@ Backend:
 
 Frontend:
 - Sidebar "Dataclasses" list + add; `DataclassEditor`: `dataclass Name`,
-  description, `field name: Type` rows (empty-row pattern), `constructor`
+  description, `field name: Type` rows (empty-row pattern), `factory`
   rows (return fixed to the dataclass), `method` rows.
+- Follow-up review (2026-11-29): `constructors` → `factories` everywhere
+  (legacy key still accepted); factories return only their own dataclass
+  (maybe `Optional`/`List` of it later); `requires` is a per-line keyword.
+- Entry point (decided 2026-11-29): `entry` modifier on one public
+  component method; ▶ (hover) makes a method the entry and its component the
+  root (`App.makeEntry`); renames are followed and the first method added to
+  a root without entry becomes it (`App.updateComponent`); the private toggle
+  is disabled on the entry method. Storage unchanged (`root_component`,
+  `entry_method`). One entry point per project; named entries deferred.
 - `Methods` generalized (`kind`, `fixedReturn`, `dataclasses`);
   `typeOptions` (built-ins, dataclasses, `List[...]`; IDs stored, names
   shown); `displayType`.
@@ -183,7 +192,7 @@ Backend:
   reachable, dependencies: [{alias, component_id, missing}], dependents:
   [{component_id, alias}]}], cycles, construction_order | null, diagnostics}`
   (saved project).
-- `examples/hello-world/` Greeter description changed to the Demo-supported
+- `examples/v0.0.3-greeter/` (then `hello-world`) Greeter description changed to the Demo-supported
   wording; the example now validates and compiles (spec §14).
 
 Frontend:
@@ -310,8 +319,11 @@ save, reload, verify).
 - **Vite proxy instead of CORS.** Backend paths match the plan (`/projects`);
   the browser calls `/api/projects`.
 - Tests moved from `backend/src/archie/core/tests/` to `backend/tests/`.
-- `examples/hello-world/` (two components) is unchanged and still loads; it is
-  not in the workspace. It becomes relevant in Layer 3.
+- Examples: one per version, `examples/v<version>-<name>/` with
+  `expected.json` (`provider` demo|llm, `runs`). `tests/test_examples.py`
+  validates all, runs Demo ones in Docker, LLM ones only with
+  `ARCHIE_LLM_SMOKE_TEST=1`. The old `examples/hello-world` is now
+  `v0.0.3-greeter`. **Add a new example with every version.**
 
 ## Known limitations
 

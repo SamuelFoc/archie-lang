@@ -23,14 +23,14 @@ test("define a dataclass and pass lists of it through a program", async ({ page 
   await page.getByLabel("New field name").fill("currency");
   await page.getByLabel("New field name").press("Enter");
 
-  // A constructor always returns its dataclass.
-  await page.getByLabel("New constructor name").fill("parse");
-  await page.getByLabel("New constructor name").press("Enter");
-  await expect(page.getByRole("article", { name: "Constructor parse" })).toContainText("→Money");
+  // A factory always returns its dataclass.
+  await page.getByLabel("New factory name").fill("parse");
+  await page.getByLabel("New factory name").press("Enter");
+  await expect(page.getByRole("article", { name: "Factory parse" })).toContainText("→Money");
 
   // Remove it again (the Demo provider could not build it).
-  await page.getByRole("article", { name: "Constructor parse" }).hover();
-  await page.getByRole("button", { name: "Delete constructor" }).click();
+  await page.getByRole("article", { name: "Factory parse" }).hover();
+  await page.getByRole("button", { name: "Delete factory" }).click();
 
   // Application.run(prices: List[Money]) → List[Money]
   await page.getByRole("complementary").getByRole("button", { name: /^Application/ }).click();

@@ -90,15 +90,16 @@ def validate_project(project: Project) -> list[Diagnostic]:
     if root is None:
         error(
             "missing_root",
-            f"Root component {project.root_component!r} does not exist.",
+            f"No entry point: component {project.root_component!r} does not "
+            "exist. Mark a method of another component as the entry point.",
         )
     else:
         entry = next((m for m in root.methods if m.name == project.entry_method), None)
         if entry is None:
             error(
                 "missing_entry_method",
-                f"Root component {root.name} has no entry method "
-                f"{project.entry_method!r}.",
+                f"No entry point: {root.name} has no method "
+                f"{project.entry_method!r}. Mark a method as the entry point.",
                 component_id=root.id,
             )
         elif entry.visibility == Visibility.PRIVATE:
@@ -115,7 +116,7 @@ def validate_project(project: Project) -> list[Diagnostic]:
 def _type_uses(project: Project):
     """Every type reference: (owner id, method name or None, label, type)."""
     for owner in [*project.components, *project.dataclasses]:
-        methods: list[Method] = [*owner.methods, *getattr(owner, "constructors", [])]
+        methods: list[Method] = [*owner.methods, *getattr(owner, "factories", [])]
         for m in methods:
             yield owner.id, m.name, f"{owner.name}.{m.name} return type", m.returns
             for p in m.parameters:
@@ -144,7 +145,7 @@ def _validate_dataclasses(project: Project, error) -> None:
                 f"Dataclass {d.name} has no description.",
                 component_id=d.id,
             )
-        for m in [*d.constructors, *d.methods]:
+        for m in [*d.factories, *d.methods]:
             if not m.description.strip():
                 error(
                     "missing_behavior",
@@ -152,11 +153,11 @@ def _validate_dataclasses(project: Project, error) -> None:
                     component_id=d.id,
                     method=m.name,
                 )
-        for c in d.constructors:
+        for c in d.factories:
             if c.returns != d.id:
                 error(
-                    "constructor_return",
-                    f"Constructor {d.name}.{c.name} must return {d.name}.",
+                    "factory_return",
+                    f"Factory {d.name}.{c.name} must return {d.name}.",
                     component_id=d.id,
                     method=c.name,
                 )

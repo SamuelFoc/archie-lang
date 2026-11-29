@@ -29,7 +29,7 @@ MONEY = {
         {"name": "cents", "type": "Integer"},
         {"name": "currency", "type": "String"},
     ],
-    "constructors": [
+    "factories": [
         {
             "name": "parse",
             "parameters": [{"name": "text", "type": "String"}],
@@ -171,7 +171,7 @@ def test_projects_without_dataclasses_have_no_directory(tmp_path: Path):
 
 def test_duplicate_member_names_are_structural():
     bad = {**MONEY, "methods": [{**MONEY["methods"][1], "name": "cents"}]}
-    with pytest.raises(ValueError, match="Duplicate field, constructor or method name"):
+    with pytest.raises(ValueError, match="Duplicate field, factory or method name"):
         project(SUM_APP, dataclasses=[bad])
 
 
@@ -190,9 +190,9 @@ def test_unknown_types_and_components_as_types():
     assert "Components are not value types" in messages[0]
 
 
-def test_constructor_must_return_its_dataclass():
-    bad = {**MONEY, "constructors": [{**MONEY["constructors"][0], "returns": "String"}]}
-    assert codes(project(SUM_APP, dataclasses=[bad])) == ["constructor_return"]
+def test_factory_must_return_its_dataclass():
+    bad = {**MONEY, "factories": [{**MONEY["factories"][0], "returns": "String"}]}
+    assert codes(project(SUM_APP, dataclasses=[bad])) == ["factory_return"]
 
 
 def test_type_names_are_unique():
@@ -247,13 +247,13 @@ def test_requests_and_prompt_include_dataclasses():
     p = project(SUM_APP, dataclasses=[MONEY])
     requests = {(r.component.id, r.method.name): r for r in plan_requests(p)}
 
-    assert requests[("money", "parse")].constructor is True
+    assert requests[("money", "parse")].factory is True
     run_prompt = build_input(requests[("application", "run")])
     assert "Money(cents: Integer, currency: String)" in run_prompt
-    assert "constructor Money.parse(text: String) -> Money" in run_prompt
+    assert "factory Money.parse(text: String) -> Money" in run_prompt
     assert "method add(other: Money) -> Money" in run_prompt
     parse_prompt = build_input(requests[("money", "parse")])
-    assert "Constructor of dataclass Money" in parse_prompt
+    assert "Factory of dataclass Money" in parse_prompt
     assert "def parse(cls, text: str) -> Money" in parse_prompt
 
 
@@ -326,7 +326,7 @@ def test_docker_dataclass_round_trip(tmp_path, docker_runner):
             }
         ],
     }
-    plain = {**MONEY, "constructors": [], "methods": []}
+    plain = {**MONEY, "factories": [], "methods": []}
     src = write_build(
         tmp_path, project(echo, dataclasses=[plain]), DemoImplementationProvider()
     )
@@ -343,3 +343,13 @@ def test_docker_return_type_is_checked_for_dataclasses(tmp_path, docker_runner):
     result = docker_runner.run(src, {"amounts": ["1.00 EUR"]})
     assert result.status == "error"
     assert "must return Money" in result.error
+
+
+def test_legacy_constructors_key_is_read_as_factories():
+    from archie.core.models import Dataclass
+
+    legacy = {**MONEY, "constructors": MONEY["factories"]}
+    del legacy["factories"]
+    d = Dataclass.model_validate(legacy)
+    assert [f.name for f in d.factories] == ["parse"]
+    assert "constructors" not in d.model_dump()

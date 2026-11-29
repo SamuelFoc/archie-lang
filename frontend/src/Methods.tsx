@@ -3,13 +3,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Dataclass, Method, Parameter } from "./api/types";
 import { SuggestInput } from "./ComponentPicker";
 import type { SuggestOption } from "./ComponentPicker";
-import { typeOptions } from "./typeOptions";
+import { highlightType, typeOptions } from "./typeOptions";
 
-export type MethodKind = "method" | "constructor";
+export type MethodKind = "method" | "factory";
 
 const KIND = {
   method: { title: "Method", placeholder: "newMethod" },
-  constructor: { title: "Constructor", placeholder: "fromText" },
+  factory: { title: "Factory", placeholder: "fromText" },
 } as const;
 
 function replaceAt<T>(items: T[], index: number, item: T): T[] {
@@ -93,10 +93,14 @@ interface MethodsProps {
   /** The project's dataclasses, offered in type pickers. */
   dataclasses?: Dataclass[];
   kind?: MethodKind;
-  /** Constructors always return their dataclass: shown, not editable. */
+  /** Factories always return their dataclass: shown, not editable. */
   fixedReturn?: SuggestOption;
   /** Who may call private members, for the visibility tooltip. */
   owner?: "component" | "dataclass";
+  /** Name of the program's entry method if it is in this list. */
+  entryName?: string | null;
+  /** Make a method the program's entry point (components only). */
+  onMakeEntry?: (methodName: string) => void;
 }
 
 export function Methods({
@@ -106,6 +110,8 @@ export function Methods({
   kind = "method",
   fixedReturn,
   owner = "component",
+  entryName = null,
+  onMakeEntry,
 }: MethodsProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const k = KIND[kind];
@@ -142,6 +148,8 @@ export function Methods({
           parameterOptions={parameterOptions}
           returnOptions={returnOptions}
           fixedReturn={fixedReturn}
+          isEntry={entryName !== null && method.name === entryName}
+          {...(onMakeEntry ? { onMakeEntry: () => onMakeEntry(method.name) } : {})}
           onChange={(m) => onChange(replaceAt(methods, index, m))}
           onDelete={() => onChange(removeAt(methods, index))}
         />
@@ -170,6 +178,8 @@ interface MethodEditorProps {
   parameterOptions: SuggestOption[];
   returnOptions: SuggestOption[];
   fixedReturn: SuggestOption | undefined;
+  isEntry: boolean;
+  onMakeEntry?: () => void;
   onChange: (method: Method) => void;
   onDelete: () => void;
 }
@@ -182,6 +192,8 @@ function MethodEditor({
   parameterOptions,
   returnOptions,
   fixedReturn,
+  isEntry,
+  onMakeEntry,
   onChange,
   onDelete,
 }: MethodEditorProps) {
@@ -202,15 +214,24 @@ function MethodEditor({
   return (
     <article className="method" aria-label={`${title} ${method.name}`} data-method={index} ref={rowRef}>
       <div className="signature-line">
+        {isEntry && (
+          <span className="decl-keyword entry" title="The program's entry point: Run calls this method.">
+            entry
+          </span>
+        )}
         <button
           type="button"
           className={`decl-keyword visibility ${isPrivate ? "private" : "public"}`}
           aria-label={isPrivate ? `Make ${kind} public` : `Make ${kind} private`}
           aria-pressed={isPrivate}
+          // The entry point must stay public.
+          disabled={isEntry}
           title={
-            isPrivate
-              ? `Private: only this ${owner}'s own code can call it. Click to make public.`
-              : "Public: other code can call it. Click to make private."
+            isEntry
+              ? "The entry point is always public."
+              : isPrivate
+                ? `Private: only this ${owner}'s own code can call it. Click to make public.`
+                : "Public: other code can call it. Click to make private."
           }
           onClick={() => onChange({ ...method, visibility: isPrivate ? "public" : "private" })}
         >
@@ -247,6 +268,7 @@ function MethodEditor({
             <SuggestInput
               label="Parameter type"
               className="type"
+              highlight={highlightType}
               minSize={1}
               value={parameter.type}
               options={parameterOptions}
@@ -266,13 +288,14 @@ function MethodEditor({
         <span className="punct">)</span>
         <span className="punct arrow">→</span>
         {fixedReturn ? (
-          <span className="type fixed-type" title={`A constructor returns ${fixedReturn.label}`}>
+          <span className="type fixed-type" title={`A factory returns ${fixedReturn.label}`}>
             {fixedReturn.label}
           </span>
         ) : (
           <SuggestInput
             label="Return type"
             className="type"
+            highlight={highlightType}
             minSize={1}
             value={method.returns}
             options={returnOptions}
@@ -280,6 +303,18 @@ function MethodEditor({
           />
         )}
         <span className="spacer" />
+        {onMakeEntry && !isEntry && (
+          <button
+            type="button"
+            className="icon make-entry"
+            aria-label={`Make ${method.name} the entry point`}
+            title={isPrivate ? "A private method cannot be the entry point" : "Make this the entry point"}
+            disabled={isPrivate}
+            onClick={onMakeEntry}
+          >
+            ▶
+          </button>
+        )}
         <button
           type="button"
           className="icon danger"

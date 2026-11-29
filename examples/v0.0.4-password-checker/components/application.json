@@ -1,0 +1,25 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Report the strength of a password.",
+    "dependencies": [
+        {
+            "name": "scorer",
+            "component_id": "strength-scorer"
+        }
+    ],
+    "methods": [
+        {
+            "name": "run",
+            "description": "Score the supplied password with scorer and return a verdict followed by the score in parentheses, exactly in the form '<verdict> (<score>/5)'. The verdict is 'weak' for scores 0 to 2, 'medium' for 3, and 'strong' for 4 and 5. Example: 'strong (5/5)'.",
+            "parameters": [
+                {
+                    "name": "password",
+                    "type": "String"
+                }
+            ],
+            "returns": "String",
+            "visibility": "public"
+        }
+    ]
+}

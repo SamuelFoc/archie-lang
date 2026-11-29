@@ -43,15 +43,15 @@ class ImplementationRequest:
 
     target: str
     # The owner of the method: a component, or a dataclass for dataclass
-    # methods and constructors.
+    # methods and factories.
     component: Component | Dataclass
     method: Method
     dependencies: list[DependencyContract] = field(default_factory=list)
     allowed_imports: tuple[str, ...] = ()
     # All dataclass definitions (methods may use any of them internally).
     dataclasses: tuple[Dataclass, ...] = ()
-    # A dataclass constructor: no instance; receives the class as `cls`.
-    constructor: bool = False
+    # A dataclass factory: no instance; receives the class as `cls`.
+    factory: bool = False
     previous: Implementation | None = None
     problems: tuple[str, ...] = ()
 

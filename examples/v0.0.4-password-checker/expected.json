@@ -1,0 +1,35 @@
+{
+    "provider": "llm",
+    "runs": [
+        {
+            "arguments": {
+                "password": "hello"
+            },
+            "result": "weak (0/5)"
+        },
+        {
+            "arguments": {
+                "password": "Hello123"
+            },
+            "result": "medium (3/5)"
+        },
+        {
+            "arguments": {
+                "password": "password1234"
+            },
+            "result": "medium (3/5)"
+        },
+        {
+            "arguments": {
+                "password": "Correct-Horse-42"
+            },
+            "result": "strong (5/5)"
+        },
+        {
+            "arguments": {
+                "password": "Äpfel!!"
+            },
+            "result": "weak (2/5)"
+        }
+    ]
+}

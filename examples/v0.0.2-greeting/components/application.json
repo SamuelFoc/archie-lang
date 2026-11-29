@@ -1,0 +1,20 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Greet the user by name.",
+    "dependencies": [],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [
+                {
+                    "name": "name",
+                    "type": "String"
+                }
+            ],
+            "returns": "String",
+            "description": "Return a friendly greeting using the supplied name.",
+            "visibility": "public"
+        }
+    ]
+}

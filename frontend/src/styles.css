@@ -35,6 +35,7 @@
   --syn-variable: #001080;
   --syn-punct: #393a34;
   --syn-spec: #ce9178;
+  --syn-bracket: #b58900;
 }
 
 :root[data-theme="dark"] {
@@ -68,6 +69,7 @@
   --syn-variable: #9cdcfe;
   --syn-punct: #d4d4d4;
   --syn-spec: #ce9178;
+  --syn-bracket: #ffd700;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -370,3 +372,22 @@ button.decl-keyword.visibility:hover { border-color: var(--border); }
 .fixed-type { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; padding: 1px; }
 .class-card .fixed-type { color: var(--syn-type); }
 textarea.json-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+/* Coloured copy of a type drawn over its input while not editing. */
+.picker.highlighted > input.code-input { color: transparent !important; caret-color: var(--text); }
+.picker-overlay {
+  position: absolute; left: 0; top: 0; bottom: 0; pointer-events: none; white-space: pre;
+  border-color: transparent !important; background: none !important; display: flex; align-items: center;
+}
+.class-card .bracket { color: var(--syn-bracket); }
+/* Keywords on declaration lines line up with `method` lines. */
+.class-card .decl { padding-left: 0; }
+.class-card .decl.draft .decl-keyword, .class-card .method.draft .decl-keyword { opacity: 0.45; }
+
+/* `entry method run(...)`: the program's entry point. */
+.class-card .decl-keyword.entry { color: var(--syn-keyword); }
+button.decl-keyword.visibility:disabled { opacity: 1; cursor: default; }
+button.decl-keyword.visibility:disabled:hover { border-color: transparent; }
+.method .signature-line > button.icon.make-entry {
+  position: absolute; top: 4px; right: 24px; color: var(--success); font-size: 11px;
+}

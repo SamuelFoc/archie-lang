@@ -7,6 +7,9 @@ interface ComponentEditorProps {
   components: Component[];
   dataclasses: Dataclass[];
   isRoot: boolean;
+  /** Name of the entry method if this component is the root. */
+  entryName: string | null;
+  onMakeEntry: (methodName: string) => void;
   onChange: (component: Component) => void;
   onDelete: () => void;
   onNavigate: (componentId: string) => void;
@@ -17,6 +20,8 @@ export function ComponentEditor({
   components,
   dataclasses,
   isRoot,
+  entryName,
+  onMakeEntry,
   onChange,
   onDelete,
   onNavigate,
@@ -67,6 +72,8 @@ export function ComponentEditor({
       <Methods
         methods={component.methods}
         dataclasses={dataclasses}
+        entryName={entryName}
+        onMakeEntry={onMakeEntry}
         onChange={(methods) => onChange({ ...component, methods })}
       />
 

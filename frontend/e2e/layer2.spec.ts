@@ -20,7 +20,7 @@ test("build and run Hello World, then a greeting", async ({ page }) => {
   // An empty program is invalid.
   await page.getByRole("button", { name: "Validate" }).click();
   await expect(page.getByText("Validation failed.")).toBeVisible();
-  await expect(page.getByText("no entry method 'run'")).toBeVisible();
+  await expect(page.locator("ul.diagnostics").getByText(/No entry point/)).toBeVisible();
 
   await page.getByLabel("Component responsibility").fill("Provide the entry point.");
   await addMethod(page, "run", { returns: "String", behavior: 'Return the string "Hello World".' });

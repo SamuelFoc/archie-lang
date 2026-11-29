@@ -1,0 +1,25 @@
+{
+    "id": "strength-scorer",
+    "name": "StrengthScorer",
+    "description": "Rate how strong a password is.",
+    "dependencies": [
+        {
+            "name": "analyzer",
+            "component_id": "character-analyzer"
+        }
+    ],
+    "methods": [
+        {
+            "name": "score",
+            "description": "Return a strength score from 0 to 5. Award one point for each rule that holds: the password is at least 8 characters long; it is at least 12 characters long; it contains an uppercase letter; it contains a digit; it contains a symbol. Use analyzer to count uppercase letters, digits and symbols.",
+            "parameters": [
+                {
+                    "name": "password",
+                    "type": "String"
+                }
+            ],
+            "returns": "Integer",
+            "visibility": "public"
+        }
+    ]
+}
