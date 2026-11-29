@@ -6,9 +6,9 @@ behavior; implementations are generated build artifacts.
 
 - Language specification: [docs/language-spec.md](docs/language-spec.md)
 - Roadmap: [docs/implementation-plan.md](docs/implementation-plan.md)
-- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.5 (Layer 5)**:
-  compose programs from components and immutable dataclasses in the browser
-  IDE, compile method implementations with an LLM (OpenAI) or the offline
+- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.6 (Layer 6)**:
+  compose programs from components (with declared, transactional state) and
+  immutable dataclasses in the browser IDE, compile method implementations with an LLM (OpenAI) or the offline
   Demo provider, and run them in an isolated Docker container.
 
 ## Requirements

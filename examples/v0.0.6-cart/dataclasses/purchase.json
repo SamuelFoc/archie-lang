@@ -1,0 +1,12 @@
+{
+    "id": "purchase",
+    "name": "Purchase",
+    "description": "One item bought by a customer.",
+    "fields": [
+        {"name": "owner", "type": "String", "description": "Customer name."},
+        {"name": "item", "type": "String", "description": "Item name."},
+        {"name": "price", "type": "Float", "description": "Price of the item."}
+    ],
+    "factories": [],
+    "methods": []
+}

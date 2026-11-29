@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { Dataclass, Method, Parameter } from "./api/types";
+import type { Dataclass, Method, Parameter, StateUse } from "./api/types";
 import { SuggestInput } from "./ComponentPicker";
 import type { SuggestOption } from "./ComponentPicker";
 import { highlightType, typeOptions } from "./typeOptions";
@@ -97,6 +97,8 @@ interface MethodsProps {
   fixedReturn?: SuggestOption;
   /** Who may call private members, for the visibility tooltip. */
   owner?: "component" | "dataclass";
+  /** The component's state fields, which methods may declare in `uses`. */
+  stateNames?: string[];
   /** Name of the program's entry method if it is in this list. */
   entryName?: string | null;
   /** Make a method the program's entry point (components only). */
@@ -112,6 +114,7 @@ export function Methods({
   owner = "component",
   entryName = null,
   onMakeEntry,
+  stateNames = [],
 }: MethodsProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const k = KIND[kind];
@@ -127,6 +130,7 @@ export function Methods({
         parameters: [],
         returns: fixedReturn?.value ?? "Void",
         visibility: "public",
+        uses: [],
       },
     ]);
     // Continue with the new method's parameters.
@@ -149,6 +153,7 @@ export function Methods({
           returnOptions={returnOptions}
           fixedReturn={fixedReturn}
           isEntry={entryName !== null && method.name === entryName}
+          stateNames={stateNames}
           {...(onMakeEntry ? { onMakeEntry: () => onMakeEntry(method.name) } : {})}
           onChange={(m) => onChange(replaceAt(methods, index, m))}
           onDelete={() => onChange(removeAt(methods, index))}
@@ -179,6 +184,7 @@ interface MethodEditorProps {
   returnOptions: SuggestOption[];
   fixedReturn: SuggestOption | undefined;
   isEntry: boolean;
+  stateNames: string[];
   onMakeEntry?: () => void;
   onChange: (method: Method) => void;
   onDelete: () => void;
@@ -193,6 +199,7 @@ function MethodEditor({
   returnOptions,
   fixedReturn,
   isEntry,
+  stateNames,
   onMakeEntry,
   onChange,
   onDelete,
@@ -302,6 +309,13 @@ function MethodEditor({
             onChange={(returns) => onChange({ ...method, returns })}
           />
         )}
+        {(stateNames.length > 0 || method.uses.length > 0) && (
+          <Uses
+            uses={method.uses}
+            stateNames={stateNames}
+            onChange={(uses) => onChange({ ...method, uses })}
+          />
+        )}
         <span className="spacer" />
         {onMakeEntry && !isEntry && (
           <button
@@ -333,5 +347,66 @@ function MethodEditor({
         onChange={(e) => onChange({ ...method, description: e.target.value })}
       />
     </article>
+  );
+}
+
+interface UsesProps {
+  uses: StateUse[];
+  stateNames: string[];
+  onChange: (uses: StateUse[]) => void;
+}
+
+/** `uses carts, *items`: read or (with *) replace declared state. */
+function Uses({ uses, stateNames, onChange }: UsesProps) {
+  const unused = stateNames.filter((n) => !uses.some((u) => u.name === n));
+  return (
+    <span className="uses" aria-label="State used">
+      <span className="decl-keyword uses-keyword">uses</span>
+      {uses.map((use, i) => (
+        <span key={use.name} className="use">
+          {i > 0 && <span className="punct comma">,</span>}
+          <button
+            type="button"
+            className={`use-name${stateNames.includes(use.name) ? "" : " missing"}`}
+            aria-label={`${use.writes ? "Replaces" : "Reads"} ${use.name}`}
+            aria-pressed={use.writes}
+            title={
+              use.writes
+                ? `Replaces ${use.name}. Click to make it read-only.`
+                : `Reads ${use.name}. Click to allow replacing it (*).`
+            }
+            onClick={() =>
+              onChange(uses.map((u, j) => (j === i ? { ...u, writes: !u.writes } : u)))
+            }
+          >
+            {use.writes && <span className="star">*</span>}
+            {use.name}
+          </button>
+          <button
+            type="button"
+            className="icon danger mini"
+            aria-label={`Stop using ${use.name}`}
+            title="Remove"
+            onClick={() => onChange(uses.filter((_, j) => j !== i))}
+          >
+            ✕
+          </button>
+        </span>
+      ))}
+      {unused.length > 0 && (
+        <span className="use-draft">
+          {uses.length > 0 && <span className="punct comma">,</span>}
+          <SuggestInput
+            label="Use state"
+            className="var-name"
+            minSize={1}
+            value=""
+            placeholder="state"
+            options={unused.map((n) => ({ value: n, label: n }))}
+            onChange={(name) => onChange([...uses, { name, writes: false }])}
+          />
+        </span>
+      )}
+    </span>
   );
 }

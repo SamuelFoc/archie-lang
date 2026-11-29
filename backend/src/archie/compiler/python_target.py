@@ -30,12 +30,14 @@ from archie.compiler.provider import ImplementationProvider
 from archie.compiler.provider import ImplementationRequest
 from archie.core.diagnostics import Diagnostic
 from archie.core.graph import DependencyGraph
+from archie.core.literals import check_literal
 from archie.core.models import Component
 from archie.core.models import Dataclass
 from archie.core.models import Method
 from archie.core.models import Project
 from archie.core.models import Visibility
 from archie.core.types import ListOf
+from archie.core.types import MapOf
 from archie.core.types import display
 from archie.core.types import parse
 
@@ -79,11 +81,38 @@ def python_type(type_ref: str, names: dict[str, str], prefix: str = "") -> str:
     def render(expr) -> str:
         if isinstance(expr, ListOf):
             return f"list[{render(expr.item)}]"
+        if isinstance(expr, MapOf):
+            return f"dict[str, {render(expr.value)}]"
         if expr.primitive:
             return PYTHON_TYPES[expr.name]
         return prefix + names[expr.name]
 
     return render(parse(type_ref))
+
+
+def python_literal(value, type_ref: str, dataclasses: list[Dataclass]) -> str:
+    """Python source for a checked literal value (see archie.core.literals)."""
+    by_id = {d.id: d for d in dataclasses}
+
+    def render(v, expr) -> str:
+        if isinstance(expr, ListOf):
+            return "[" + ", ".join(render(x, expr.item) for x in v) + "]"
+        if isinstance(expr, MapOf):
+            items = ", ".join(f"{k!r}: {render(x, expr.value)}" for k, x in v.items())
+            return "{" + items + "}"
+        if not expr.primitive:
+            d = by_id[expr.name]
+            args = ", ".join(
+                f"{f.name}={render(v[f.name], parse(f.type))}" for f in d.fields
+            )
+            return f"{d.name}({args})"
+        return repr(v)
+
+    return render(value, parse(type_ref))
+
+
+# Generated helpers use this prefix; source names may not.
+INTERNAL_PREFIX = "_archie"
 
 
 def check_names(project: Project) -> list[Diagnostic]:
@@ -97,9 +126,12 @@ def check_names(project: Project) -> list[Diagnostic]:
             )
         )
 
+    def internal(name: str) -> bool:
+        return name.startswith(INTERNAL_PREFIX)
+
     def check_methods(owner, methods: list[Method]) -> None:
         for m in methods:
-            if keyword.iskeyword(m.name):
+            if keyword.iskeyword(m.name) or internal(m.name):
                 error(
                     f"Method name {m.name!r} cannot be used in Python.",
                     component_id=owner.id,
@@ -136,6 +168,12 @@ def check_names(project: Project) -> list[Diagnostic]:
                     component_id=c.id,
                 )
         check_methods(c, c.methods)
+        for f in c.state:
+            if keyword.iskeyword(f.name) or internal(f.name):
+                error(
+                    f"State name {f.name!r} in {c.name} cannot be used in Python.",
+                    component_id=c.id,
+                )
 
     for d in project.dataclasses:
         if keyword.iskeyword(d.name) or d.name in _BUILTINS | _RESERVED_TYPE_NAMES:
@@ -252,6 +290,43 @@ def _method_block(
     ]
 
 
+def _component_method_blocks(
+    method: Method, impl: Implementation, names: dict[str, str]
+) -> list[list[str]]:
+    """A component method. Methods that use state get a generated wrapper that
+    serializes calls and restores replaced state if the method fails; the
+    provider's body becomes a private implementation method."""
+    if not method.uses:
+        return [_method_block(method, impl, names)]
+    inner = method.model_copy(update={"name": f"{INTERNAL_PREFIX}_{method.name}"})
+    forward = ", ".join(f"{p.name}={p.name}" for p in method.parameters)
+    call = f"self.{inner.name}({forward})"
+    written = [u.name for u in method.uses if u.writes]
+    lines = [
+        f"    {_signature(method, names)}",
+        *_comment(method.description, "        "),
+    ]
+    lines.append(f"        with self.{INTERNAL_PREFIX}_lock:")
+    if written:
+        fields = "".join(f"self.{n}, " for n in written)
+        lines += [
+            f"            {INTERNAL_PREFIX}_saved = ({fields})",
+            "            try:",
+            f"                return {call}",
+            "            except BaseException:",
+            "                # Transactional: undo state replaced by the failed call.",
+            f"                ({fields}) = {INTERNAL_PREFIX}_saved",
+            "                raise",
+        ]
+    else:
+        lines.append(f"            return {call}")
+    implementation = [
+        f"    {_signature(inner, names)}",
+        *_indent(impl.body, "        "),
+    ]
+    return [lines, implementation]
+
+
 def render_values(
     dataclasses: list[Dataclass], implementations: dict[MethodKey, Implementation]
 ) -> str:
@@ -306,8 +381,11 @@ def render_component(
     names = {d.id: d.name for d in dataclasses}
     imports = _collect_imports(component.id, component.methods, implementations)
     methods = [
-        _method_block(m, implementations[(component.id, m.name)], names)
+        block
         for m in component.methods
+        for block in _component_method_blocks(
+            m, implementations[(component.id, m.name)], names
+        )
     ]
 
     lines = [f"# Generated by Archie from component {component.id!r}. Do not edit.", ""]
@@ -317,20 +395,32 @@ def render_component(
     if dataclasses:
         value_names = ", ".join(sorted(names.values()))
         lines.append(f"from {VALUES_MODULE} import {value_names}")
-    if imports or dep_modules or dataclasses:
+    if component.state:
+        lines.append("import threading")
+    if imports or dep_modules or dataclasses or component.state:
         lines.append("")
     lines += ["", f"class {component.name}:"]
     body: list[list[str]] = []
     if component.description.strip():
         body.append(_comment(component.description, "    "))
-    if dependencies:
-        params = ", ".join(
-            f"{alias}: {module_alias(dep)}.{dep.name}" for alias, dep in dependencies
+    if dependencies or component.state:
+        params = "".join(
+            f", {alias}: {module_alias(dep)}.{dep.name}" for alias, dep in dependencies
         )
-        body.append(
-            [f"    def __init__(self, {params}) -> None:"]
-            + [f"        self.{alias} = {alias}" for alias, _ in dependencies]
-        )
+        init = [f"    def __init__(self{params}) -> None:"]
+        init += [f"        self.{alias} = {alias}" for alias, _ in dependencies]
+        for f in component.state:
+            init += _comment(f.description, "        ")
+            value = check_literal(f.initial, f.type, dataclasses)
+            init.append(
+                f"        self.{f.name} = {python_literal(value, f.type, dataclasses)}"
+            )
+        if component.state:
+            init += [
+                "        # One call at a time (actor semantics); reentrant.",
+                f"        self.{INTERNAL_PREFIX}_lock = threading.RLock()",
+            ]
+        body.append(init)
     body += methods
     if not body:
         body.append(["    pass"])
@@ -348,6 +438,9 @@ def decode(tp, value):
     if typing.get_origin(tp) is list:
         (item,) = typing.get_args(tp)
         return [decode(item, v) for v in value]
+    if typing.get_origin(tp) is dict:
+        _, item = typing.get_args(tp)
+        return {k: decode(item, v) for k, v in value.items()}
     if dataclasses.is_dataclass(tp):
         hints = typing.get_type_hints(tp)
         return tp(**{f.name: decode(hints[f.name], value[f.name])
@@ -364,6 +457,10 @@ def conforms(tp, value):
     if typing.get_origin(tp) is list:
         (item,) = typing.get_args(tp)
         return isinstance(value, list) and all(conforms(item, v) for v in value)
+    if typing.get_origin(tp) is dict:
+        _, item = typing.get_args(tp)
+        return isinstance(value, dict) and all(
+            isinstance(k, str) and conforms(item, v) for k, v in value.items())
     if dataclasses.is_dataclass(tp):
         hints = typing.get_type_hints(tp)
         return isinstance(value, tp) and all(
@@ -385,6 +482,8 @@ def encode(value):
         return {f.name: encode(getattr(value, f.name)) for f in fields}
     if isinstance(value, list):
         return [encode(v) for v in value]
+    if isinstance(value, dict):
+        return {k: encode(v) for k, v in value.items()}
     return value
 '''
 

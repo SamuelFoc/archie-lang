@@ -10,6 +10,7 @@ const component = (id: string, name: string, deps: Component["dependencies"] = [
   name,
   description: "",
   dependencies: deps,
+  state: [],
   methods: [],
 });
 

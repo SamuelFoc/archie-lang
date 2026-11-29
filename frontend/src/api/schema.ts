@@ -308,6 +308,8 @@ export interface components {
             methods?: components["schemas"]["Method-Input"][];
             /** Name */
             name: string;
+            /** State */
+            state?: components["schemas"]["StateField-Input"][];
         };
         /** Component */
         "Component-Output": {
@@ -324,6 +326,8 @@ export interface components {
             methods: components["schemas"]["Method-Output"][];
             /** Name */
             name: string;
+            /** State */
+            state: components["schemas"]["StateField-Output"][];
         };
         /** CreateProjectIn */
         CreateProjectIn: {
@@ -543,6 +547,8 @@ export interface components {
             parameters?: components["schemas"]["Parameter"][];
             /** Returns */
             returns: string;
+            /** Uses */
+            uses?: components["schemas"]["StateUse-Input"][];
             /** @default public */
             visibility: components["schemas"]["Visibility"];
         };
@@ -559,6 +565,8 @@ export interface components {
             parameters: components["schemas"]["Parameter"][];
             /** Returns */
             returns: string;
+            /** Uses */
+            uses: components["schemas"]["StateUse-Output"][];
             /** @default public */
             visibility: components["schemas"]["Visibility"];
         };
@@ -679,6 +687,78 @@ export interface components {
             stdout: string;
             /** Value */
             value: unknown;
+        };
+        /**
+         * StateField
+         * @description Component state: a typed, immutable value with a literal initial value.
+         *
+         *     `initial` is a Python-style literal (e.g. `0.0`, `[]`, `{}`,
+         *     `Cart(items=[], total=0.0)`); it is checked against `type` when building.
+         */
+        "StateField-Input": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Initial
+             * @default
+             */
+            initial: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
+        /**
+         * StateField
+         * @description Component state: a typed, immutable value with a literal initial value.
+         *
+         *     `initial` is a Python-style literal (e.g. `0.0`, `[]`, `{}`,
+         *     `Cart(items=[], total=0.0)`); it is checked against `type` when building.
+         */
+        "StateField-Output": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Initial
+             * @default
+             */
+            initial: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
+        /**
+         * StateUse
+         * @description A method's declared access to a state field: read, or replace (`*x`).
+         */
+        "StateUse-Input": {
+            /** Name */
+            name: string;
+            /**
+             * Writes
+             * @default false
+             */
+            writes: boolean;
+        };
+        /**
+         * StateUse
+         * @description A method's declared access to a state field: read, or replace (`*x`).
+         */
+        "StateUse-Output": {
+            /** Name */
+            name: string;
+            /**
+             * Writes
+             * @default false
+             */
+            writes: boolean;
         };
         /** ValidationError */
         ValidationError: {

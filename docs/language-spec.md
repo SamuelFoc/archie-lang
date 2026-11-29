@@ -48,9 +48,18 @@ A component is a reusable unit of responsibility analogous to a class. A compone
 | name | identifier | Human-facing, target-neutral symbolic name |
 | description | string | Responsibility and behavioral context; may be blank in drafts |
 | dependencies | array of Dependency | Named references to other components; defaults to empty |
+| state | array of StateField | Remembered values (§4a); defaults to empty |
 | methods | array of Method | Public callable contracts; defaults to empty |
 
 Component IDs must not change when a component is renamed. Multiple consumers may refer to the same component ID. Component names must be unique within a project in v0.1. A component may have no methods while being authored; the selected entry method must exist for a valid build.
+
+## 4a. Component state
+
+A state field has `name`, `type` (not Void), `initial` and `description`. `initial` is a Python-style literal checked against the type: numbers, strings, `True`/`False`, lists `[...]`, maps `{"key": ...}` with string keys, and dataclass values built from literals with keyword arguments, `Cart(items=[], total=0.0)`. Calls, names and operators are not allowed. State names are unique among the component's state, dependencies and methods.
+
+State values are immutable: a method changes state by replacing a field with a new value, never by changing a value in place. Every method declares its access in `uses` (`{"name": "carts", "writes": true}`, shown as `uses *carts`; `writes: false` reads only). A method without `uses` cannot access state. Calling one of the component's own methods requires declaring at least that method's access.
+
+Calls to a component are serialized (one call at a time; actor semantics) and transactional: if a method fails, state it replaced is restored. There is one instance of each component per program, so all consumers share its state (separately configured named instances: Layer 7). Dataclasses have no state. These rules are designed for long-lived programs, in which components are created once and called many times.
 
 ## 5. Dependency
 
@@ -93,6 +102,7 @@ A type reference is a string: a built-in type below, a dataclass **ID** (for exa
 | Boolean | True or false | bool |
 | Void | No result | None |
 | List[T] | Ordered list of T (T is not Void) | list[T] |
+| Map[String, V] | Map from string keys to V (V is not Void) | dict[str, V] |
 | *dataclass ID* | A value of that dataclass (§7a) | frozen dataclass |
 
 Void is allowed only as a return type. There are no implicit conversions specified by Archie. Boundary values must match the declared type (Boolean is not Integer). Integer-to-Float conversion is not automatic. NaN and infinity are outside the v0.1 value domain. String length semantics, rounding and similar behavior should be described when significant. Nullable types, maps and generics are deferred.
@@ -255,3 +265,14 @@ The core models can parse and serialize the example. A subsequent loader and sem
   entry method keeps it the entry point; in a project without a valid entry
   method, the first method added to the root becomes it. The file format is
   unchanged. Exactly one entry point per project.
+- **v0.0.6 (Layer 6):** component state (§4a) with Python-style literal
+  initial values, `uses` declarations on methods, transactional and
+  serialized calls; `Map[String, V]` (§7). Validation: `invalid_initial_value`,
+  `unknown_state`, `state_in_dataclass`. The Python target initializes state
+  in the constructor, adds a reentrant lock per stateful component and wraps
+  methods that use state (generated helper names start with `_archie`, which
+  source names may not). Static checks reject undeclared access, read-only
+  replacement, in-place mutation of lists/maps (mutator calls, item
+  assignment) and calls to own methods not covered by the caller's `uses`.
+  Aliasing a state value into a local variable and mutating it cannot be
+  detected statically; the specification and runtime isolation still apply.

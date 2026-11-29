@@ -1,0 +1,15 @@
+{
+    "provider": "llm",
+    "runs": [
+        {
+            "arguments": {
+                "purchases": [
+                    {"owner": "ann", "item": "apple", "price": 1.5},
+                    {"owner": "bob", "item": "pear", "price": 2.0},
+                    {"owner": "ann", "item": "plum", "price": 0.5}
+                ]
+            },
+            "result": {"ann": 2.0, "bob": 2.0}
+        }
+    ]
+}

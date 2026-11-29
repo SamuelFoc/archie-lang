@@ -89,16 +89,26 @@ class Parameter(SourceModel):
 DescriptionText = Annotated[str, StringConstraints(strict=True)]
 
 
+class StateUse(SourceModel):
+    """A method's declared access to a state field: read, or replace (`*x`)."""
+
+    name: Identifier
+    writes: bool = False
+
+
 class Method(SourceModel):
     name: Identifier
     description: DescriptionText = ""
     parameters: list[Parameter] = Field(default_factory=list, strict=True)
     returns: TypeRef
     visibility: Visibility = Visibility.PUBLIC
+    # Component state this method reads or replaces; empty means none.
+    uses: list[StateUse] = Field(default_factory=list, strict=True)
 
     @model_validator(mode="after")
     def validate_parameter_names(self) -> "Method":
         _require_unique([p.name for p in self.parameters], "parameter name")
+        _require_unique([u.name for u in self.uses], "state use")
         return self
 
 
@@ -107,22 +117,50 @@ class Dependency(SourceModel):
     component_id: ComponentId
 
 
+class StateField(SourceModel):
+    """Component state: a typed, immutable value with a literal initial value.
+
+    `initial` is a Python-style literal (e.g. `0.0`, `[]`, `{}`,
+    `Cart(items=[], total=0.0)`); it is checked against `type` when building.
+    """
+
+    name: Identifier
+    type: TypeRef
+    initial: str = Field(default="", strict=True)
+    description: DescriptionText = ""
+
+    @model_validator(mode="after")
+    def validate_type(self) -> "StateField":
+        if self.type == ArchieType.VOID:
+            raise ValueError("Void is not a valid state type")
+        return self
+
+
 class Component(SourceModel):
     id: ComponentId
     name: Identifier
     description: DescriptionText = ""
     dependencies: list[Dependency] = Field(default_factory=list, strict=True)
+    state: list[StateField] = Field(default_factory=list, strict=True)
     methods: list[Method] = Field(default_factory=list, strict=True)
 
     @model_validator(mode="after")
     def validate_local_names(self) -> "Component":
         aliases = [d.name for d in self.dependencies]
         methods = [m.name for m in self.methods]
+        state = [f.name for f in self.state]
         _require_unique(aliases, "dependency alias")
         _require_unique(methods, "method name")
-        collisions = set(aliases) & set(methods)
+        _require_unique(state, "state name")
+        collisions = (
+            (set(aliases) & set(methods))
+            | (set(state) & set(methods))
+            | (set(state) & set(aliases))
+        )
         if collisions:
-            raise ValueError(f"Dependency/method name collision: {sorted(collisions)}")
+            raise ValueError(
+                f"Dependency/state/method name collision: {sorted(collisions)}"
+            )
         return self
 
 

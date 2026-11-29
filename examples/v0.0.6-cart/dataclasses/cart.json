@@ -1,0 +1,20 @@
+{
+    "id": "cart",
+    "name": "Cart",
+    "description": "The items of one customer and their total price.",
+    "fields": [
+        {"name": "items", "type": "List[String]", "description": "Item names in the order they were added."},
+        {"name": "total", "type": "Float", "description": "Sum of the prices of all items."}
+    ],
+    "factories": [],
+    "methods": [
+        {
+            "name": "add",
+            "parameters": [{"name": "item", "type": "String"}, {"name": "price", "type": "Float"}],
+            "returns": "cart",
+            "description": "Return a new cart with the item appended and its price added to the total.",
+            "visibility": "public",
+            "uses": []
+        }
+    ]
+}

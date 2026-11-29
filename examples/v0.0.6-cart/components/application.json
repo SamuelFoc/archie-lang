@@ -1,0 +1,17 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Collect purchases and report what each customer owes.",
+    "dependencies": [{"name": "cartService", "component_id": "cart-service"}],
+    "state": [],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [{"name": "purchases", "type": "List[purchase]"}],
+            "returns": "Map[String, Float]",
+            "description": "Add every purchase with cartService.add, in order, then return cartService.totals().",
+            "visibility": "public",
+            "uses": []
+        }
+    ]
+}

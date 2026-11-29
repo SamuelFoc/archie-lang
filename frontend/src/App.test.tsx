@@ -38,7 +38,7 @@ function fakeBackend() {
         entry_method: "run",
         dataclasses: [],
         components: [
-          { id: "application", name: "Application", description: "", dependencies: [], methods: [] },
+          { id: "application", name: "Application", description: "", dependencies: [], state: [], methods: [] },
         ],
       };
       projects.set(id, project);
@@ -106,6 +106,7 @@ describe("Archie IDE", () => {
         parameters: [],
         returns: "String",
         visibility: "public",
+        uses: [],
       },
     ]);
   });
@@ -211,8 +212,9 @@ describe("Archie IDE", () => {
           name: "Application",
           description: "Entry point.",
           dependencies: [],
+          state: [],
           methods: [
-            { name: "run", description: "Say hi.", parameters: [], returns: "String", visibility: "public" },
+            { name: "run", description: "Say hi.", parameters: [], returns: "String", visibility: "public", uses: [] },
           ],
         },
       ],

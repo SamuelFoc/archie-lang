@@ -4,9 +4,43 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 5 — Dataclasses (v0.0.5): implemented, awaiting user testing.**
-Layers 1–4 and the class-like editor are committed and pushed (up to
-`d239d5d`). Next: Layer 6 (component state). Do not start until the user asks.
+**Layer 6 — Component state (v0.0.6): implemented, awaiting user testing.**
+Layers 1–5 and the follow-ups (examples, factory, entry) are committed and
+pushed (up to `66b435b`). Next: Layer 7 (interfaces, configuration, named
+instances). Do not start until the user asks.
+
+## Layer 6 — done
+
+Backend:
+- `core/types.py`: `Map[String, V]` (`MapOf`); keys String only.
+- `core/literals.py`: `check_literal(text, type, dataclasses)` parses
+  Python-style literals with `ast` (no calls except dataclass construction
+  with keyword literals) and returns JSON data.
+- Models: `Component.state: list[StateField{name, type, initial,
+  description}]`, `Method.uses: list[StateUse{name, writes}]`; names unique
+  across state/dependencies/methods.
+- Validation: `invalid_initial_value`, `unknown_state`, `state_in_dataclass`.
+- Compiler: state set in `__init__` (`python_literal`), `self._archie_lock =
+  threading.RLock()`, wrapper per state-using method (lock; snapshot and
+  restore of replaced fields on failure) around `_archie_<method>` holding
+  the provider body; dict support in entry `decode`/`conforms`/`encode`;
+  `_archie` prefix reserved. Prompt v5 lists state and the method's access.
+  Checks: `_state_problems` in `compiler/checks.py`.
+- Runtime argument checks handle maps.
+
+Frontend:
+- `State.tsx`: `state name : Type = initial` rows (empty-row pattern).
+- `Methods.tsx` `Uses`: `uses carts, *items` on component methods (pick
+  state, click to toggle `*`, ✕ to remove).
+- Type pickers offer `Map[String, …]`; JSON inputs/templates handle maps.
+
+Example `v0.0.6-cart` (LLM): Purchase/Cart dataclasses, CartService with
+`state carts: Map[String, Cart] = {}`; expected `{"ann": 2.0, "bob": 2.0}`.
+
+Verification (2026-11-29): backend 222 pytest tests pass (Docker: the cart
+example via a scripted provider; a failing `addThenFail` leaves state
+unchanged); ruff clean; frontend typecheck, 29 Vitest and 8 Playwright tests
+pass. **Not verified with real OpenAI** (cart example; needs the user's key).
 
 ## Layer 5 — done
 
@@ -91,6 +125,13 @@ Decisions behind it:
 - Interfaces + declared configuration + project-level bindings follow the
   Go/Rust/C# practice (interfaces, config as data, one composition root).
 - Inheritance stays out of scope.
+- Long-lived programs (servers, interactive tools; a future layer) must be
+  supported well. Hence, decided 2026-11-29 for Layer 6: component state is
+  immutable values replaced by methods (no in-place edits); methods declare
+  `uses x` / `uses *x`; transactional updates; one call at a time per
+  component (actor semantics); one instance per component, with named
+  instances in Layer 7; the `entry` modifier will grow into several named
+  entry points; state is JSON-serializable so it can be persisted later.
 - Incremental compilation comes after these so its cache keys cover
   dataclass definitions, state, interface contracts and configuration.
 

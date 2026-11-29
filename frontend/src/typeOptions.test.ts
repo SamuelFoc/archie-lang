@@ -11,7 +11,10 @@ describe("typeOptions", () => {
     expect(options.map((o) => o.label)).toEqual([
       "String", "Integer", "Float", "Boolean", "Void", "Money",
       "List[String]", "List[Integer]", "List[Float]", "List[Boolean]", "List[Money]",
+      "Map[String, String]", "Map[String, Integer]", "Map[String, Float]",
+      "Map[String, Boolean]", "Map[String, Money]",
     ]);
+    expect(options.find((o) => o.label === "Map[String, Money]")?.value).toBe("Map[String, money]");
     expect(options.find((o) => o.label === "List[Money]")?.value).toBe("List[money]");
   });
 

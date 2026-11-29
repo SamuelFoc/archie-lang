@@ -232,6 +232,13 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
             "type": "string"
+          },
+          "state": {
+            "items": {
+              "$ref": "#/components/schemas/StateField-Input"
+            },
+            "title": "State",
+            "type": "array"
           }
         },
         "required": [
@@ -272,6 +279,13 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
             "type": "string"
+          },
+          "state": {
+            "items": {
+              "$ref": "#/components/schemas/StateField-Output"
+            },
+            "title": "State",
+            "type": "array"
           }
         },
         "required": [
@@ -279,6 +293,7 @@
           "name",
           "description",
           "dependencies",
+          "state",
           "methods"
         ],
         "title": "Component",
@@ -828,6 +843,13 @@
             "title": "Returns",
             "type": "string"
           },
+          "uses": {
+            "items": {
+              "$ref": "#/components/schemas/StateUse-Input"
+            },
+            "title": "Uses",
+            "type": "array"
+          },
           "visibility": {
             "$ref": "#/components/schemas/Visibility",
             "default": "public"
@@ -864,6 +886,13 @@
             "title": "Returns",
             "type": "string"
           },
+          "uses": {
+            "items": {
+              "$ref": "#/components/schemas/StateUse-Output"
+            },
+            "title": "Uses",
+            "type": "array"
+          },
           "visibility": {
             "$ref": "#/components/schemas/Visibility",
             "default": "public"
@@ -874,7 +903,8 @@
           "description",
           "parameters",
           "returns",
-          "visibility"
+          "visibility",
+          "uses"
         ],
         "title": "Method",
         "type": "object"
@@ -1176,6 +1206,113 @@
           "duration_ms"
         ],
         "title": "RunResult",
+        "type": "object"
+      },
+      "StateField-Input": {
+        "additionalProperties": false,
+        "description": "Component state: a typed, immutable value with a literal initial value.\n\n`initial` is a Python-style literal (e.g. `0.0`, `[]`, `{}`,\n`Cart(items=[], total=0.0)`); it is checked against `type` when building.",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "initial": {
+            "default": "",
+            "title": "Initial",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "StateField",
+        "type": "object"
+      },
+      "StateField-Output": {
+        "additionalProperties": false,
+        "description": "Component state: a typed, immutable value with a literal initial value.\n\n`initial` is a Python-style literal (e.g. `0.0`, `[]`, `{}`,\n`Cart(items=[], total=0.0)`); it is checked against `type` when building.",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "initial": {
+            "default": "",
+            "title": "Initial",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "initial",
+          "description"
+        ],
+        "title": "StateField",
+        "type": "object"
+      },
+      "StateUse-Input": {
+        "additionalProperties": false,
+        "description": "A method's declared access to a state field: read, or replace (`*x`).",
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "writes": {
+            "default": false,
+            "title": "Writes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "StateUse",
+        "type": "object"
+      },
+      "StateUse-Output": {
+        "additionalProperties": false,
+        "description": "A method's declared access to a state field: read, or replace (`*x`).",
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "writes": {
+            "default": false,
+            "title": "Writes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "writes"
+        ],
+        "title": "StateUse",
         "type": "object"
       },
       "ValidationError": {

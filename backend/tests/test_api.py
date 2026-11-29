@@ -19,6 +19,7 @@ def hello_world_run(project: dict) -> dict:
             "returns": "String",
             "description": 'Return the string "Hello World".',
             "visibility": "public",
+            "uses": [],
         }
     ]
     return project
@@ -42,6 +43,7 @@ def test_create_project_initializes_application(client, tmp_path):
             "name": "Application",
             "description": "",
             "dependencies": [],
+            "state": [],
             "methods": [],
         }
     ]

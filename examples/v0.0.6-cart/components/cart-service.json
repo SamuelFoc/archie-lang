@@ -1,0 +1,32 @@
+{
+    "id": "cart-service",
+    "name": "CartService",
+    "description": "Keep one cart per customer.",
+    "dependencies": [],
+    "state": [
+        {
+            "name": "carts",
+            "type": "Map[String, cart]",
+            "initial": "{}",
+            "description": "Cart of each customer, by customer name."
+        }
+    ],
+    "methods": [
+        {
+            "name": "add",
+            "parameters": [{"name": "purchase", "type": "purchase"}],
+            "returns": "Void",
+            "description": "Add the purchased item to its owner's cart, starting an empty cart for a new owner.",
+            "visibility": "public",
+            "uses": [{"name": "carts", "writes": true}]
+        },
+        {
+            "name": "totals",
+            "parameters": [],
+            "returns": "Map[String, Float]",
+            "description": "Return the total price of each customer's cart, by customer name.",
+            "visibility": "public",
+            "uses": [{"name": "carts", "writes": false}]
+        }
+    ]
+}

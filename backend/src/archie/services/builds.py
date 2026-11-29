@@ -15,6 +15,7 @@ from archie.core.diagnostics import has_errors
 from archie.core.models import Parameter
 from archie.core.models import Project
 from archie.core.types import ListOf
+from archie.core.types import MapOf
 from archie.core.types import display
 from archie.core.types import format_type
 from archie.core.types import parse
@@ -117,6 +118,11 @@ def _convert(value: Any, type_ref: str, shapes: dict[str, DataclassShape]) -> An
             raise TypeError
         item = format_type(expr.item)
         return [_convert(v, item, shapes) for v in value]
+    if isinstance(expr, MapOf):
+        if not isinstance(value, dict):
+            raise TypeError
+        item = format_type(expr.value)
+        return {k: _convert(v, item, shapes) for k, v in value.items()}
     if not expr.primitive:
         shape = shapes[expr.name]
         if not isinstance(value, dict) or set(value) != {f.name for f in shape.fields}:

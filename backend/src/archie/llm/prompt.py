@@ -9,7 +9,7 @@ from archie.core.models import Dataclass
 from archie.core.models import Method
 from archie.core.types import display
 
-PROMPT_VERSION = "4"
+PROMPT_VERSION = "5"
 
 PYTHON_TYPES = {
     "String": "str",
@@ -64,7 +64,12 @@ def _contract(
     method: Method, names: dict[str, str], indent: str = "  ", prefix: str = ""
 ) -> str:
     private = " (private)" if method.visibility == "private" else ""
-    lines = [f"{indent}- {prefix}{_signature(method, names)}{private}"]
+    uses = (
+        " uses " + ", ".join(("*" if u.writes else "") + u.name for u in method.uses)
+        if method.uses
+        else ""
+    )
+    lines = [f"{indent}- {prefix}{_signature(method, names)}{private}{uses}"]
     description = " ".join(method.description.split())
     if description:
         lines.append(f"{indent}  Behavior: {description}")
@@ -134,6 +139,34 @@ def build_input(request: ImplementationRequest) -> str:
         + " (callable via self or cls):\n"
         + ("\n".join(_contract(m, names) for m in others) if others else "  (none)"),
     ]
+    state = getattr(owner, "state", [])
+    if state:
+        lines = []
+        for f in state:
+            line = f"  self.{f.name}: {display(f.type, names)} = {f.initial}"
+            if f.description.strip():
+                line += f"  ({' '.join(f.description.split())})"
+            lines.append(line)
+        reads = [u.name for u in method.uses]
+        writes = [u.name for u in method.uses if u.writes]
+        access = (
+            f"This method may read: {', '.join(reads)}."
+            + (
+                f" It may replace: {', '.join(writes)}."
+                if writes
+                else " It must not change state."
+            )
+            if reads
+            else "This method must not access state."
+        )
+        sections.append(
+            "State of this component (one shared instance; values are immutable: "
+            "to change a field, assign a new value to self.<field>; never modify "
+            "a value in place, e.g. no .append() or item assignment):\n"
+            + "\n".join(lines)
+            + "\n"
+            + access
+        )
     if request.dataclasses:
         sections.append(
             "Dataclasses (frozen; available by name; construct with "

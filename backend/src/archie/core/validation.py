@@ -10,6 +10,8 @@ from collections import Counter
 
 from archie.core.diagnostics import Diagnostic
 from archie.core.graph import DependencyGraph
+from archie.core.literals import LiteralError
+from archie.core.literals import check_literal
 from archie.core.models import Method
 from archie.core.models import Project
 from archie.core.models import Visibility
@@ -51,6 +53,7 @@ def validate_project(project: Project) -> list[Diagnostic]:
         seen_names.add(item.name)
 
     _validate_dataclasses(project, error)
+    _validate_state(project, error)
 
     for component in project.components:
         if not component.description.strip():
@@ -124,6 +127,9 @@ def _type_uses(project: Project):
     for d in project.dataclasses:
         for f in d.fields:
             yield d.id, None, f"{d.name}.{f.name}", f.type
+    for c in project.components:
+        for f in c.state:
+            yield c.id, None, f"{c.name} state {f.name}", f.type
 
 
 def _validate_dataclasses(project: Project, error) -> None:
@@ -188,3 +194,39 @@ def _validate_dataclasses(project: Project, error) -> None:
 
     for d in project.dataclasses:
         visit(d.id, [d.id])
+
+
+def _validate_state(project: Project, error) -> None:
+    known_types = {d.id for d in project.dataclasses}
+    for c in project.components:
+        declared = {f.name for f in c.state}
+        for f in c.state:
+            if any(ref not in known_types for ref in dataclass_ids(f.type)):
+                continue  # Reported as unknown_type.
+            try:
+                check_literal(f.initial, f.type, project.dataclasses)
+            except LiteralError as exc:
+                error(
+                    "invalid_initial_value",
+                    f"{c.name} state {f.name}: {exc}.",
+                    component_id=c.id,
+                )
+        for m in c.methods:
+            for use in m.uses:
+                if use.name not in declared:
+                    error(
+                        "unknown_state",
+                        f"{c.name}.{m.name} uses unknown state {use.name!r}.",
+                        component_id=c.id,
+                        method=m.name,
+                    )
+    for d in project.dataclasses:
+        for m in [*d.factories, *d.methods]:
+            if m.uses:
+                error(
+                    "state_in_dataclass",
+                    f"{d.name}.{m.name} declares state use, but dataclasses have "
+                    "no state.",
+                    component_id=d.id,
+                    method=m.name,
+                )

@@ -26,13 +26,16 @@ export function typeOptions(
     ...ARCHIE_TYPES.filter((t) => allowVoid || t !== "Void").map((t) => ({ value: t, label: t })),
     ...dataclasses.map((d) => ({ value: d.id, label: d.name })),
   ];
-  const lists = scalars
-    .filter((t) => t.value !== "Void")
-    .map((t) => ({ value: `List[${t.value}]`, label: `List[${t.label}]` }));
-  return [...scalars, ...lists];
+  const values = scalars.filter((t) => t.value !== "Void");
+  const lists = values.map((t) => ({ value: `List[${t.value}]`, label: `List[${t.label}]` }));
+  const maps = values.map((t) => ({
+    value: `Map[String, ${t.value}]`,
+    label: `Map[String, ${t.label}]`,
+  }));
+  return [...scalars, ...lists, ...maps];
 }
 
-/** Type text with coloured brackets, e.g. List[String]. */
+/** Type text with coloured brackets, e.g. List[String], Map[String, Cart]. */
 export function highlightType(text: string): ReactNode {
   return text.split(/([[\]])/).map((part, i) =>
     part === "[" || part === "]"

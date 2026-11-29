@@ -1,6 +1,7 @@
 import type { Component, Dataclass } from "./api/types";
 import { Dependencies } from "./Dependencies";
 import { AutoTextarea, Methods } from "./Methods";
+import { State } from "./State";
 
 interface ComponentEditorProps {
   component: Component;
@@ -69,8 +70,15 @@ export function ComponentEditor({
         onNavigate={onNavigate}
       />
 
+      <State
+        state={component.state}
+        dataclasses={dataclasses}
+        onChange={(state) => onChange({ ...component, state })}
+      />
+
       <Methods
         methods={component.methods}
+        stateNames={component.state.map((f) => f.name)}
         dataclasses={dataclasses}
         entryName={entryName}
         onMakeEntry={onMakeEntry}

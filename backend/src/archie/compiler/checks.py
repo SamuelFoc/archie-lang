@@ -83,12 +83,19 @@ def check_implementation(
         return problems + [f"Syntax error on body line {line}: {exc.msg}."]
 
     owner = request.component
+    # Component state and this method's declared access to it.
+    state_types = {f.name: f.type for f in getattr(owner, "state", [])}
+    reads = {u.name for u in method.uses}
+    writes = {u.name for u in method.uses if u.writes}
+    callees = {m.name: m for m in owner.methods}
     own_methods = {m.name for m in owner.methods}
     # Dataclass methods may read their fields and call factories.
     own_methods |= {f.name for f in getattr(owner, "fields", [])}
     own_methods |= {c.name for c in getattr(owner, "factories", [])}
     deps = {d.alias: {m.name for m in d.methods} for d in request.dependencies}
     returns_value = False
+
+    problems += _state_problems(tree, method.name, state_types, reads, writes, callees)
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import | ast.ImportFrom):
@@ -116,7 +123,9 @@ def check_implementation(
                 problems.append(
                     f"Access to dunder attribute {node.attr} is not allowed."
                 )
-            if _is_self(node.value):
+            if _is_self(node.value) and node.attr in state_types:
+                pass  # Checked by _state_problems.
+            elif _is_self(node.value):
                 if isinstance(node.ctx, ast.Store | ast.Del):
                     problems.append(
                         f"Assigning self.{node.attr} is not allowed: "
@@ -146,3 +155,84 @@ def check_implementation(
         problems.append(f"The body must return a {shown} value.")
     # Deduplicate, keep order.
     return list(dict.fromkeys(problems))
+
+
+# In-place mutators of list and map values. State values are immutable.
+_MUTATORS = {
+    "append", "extend", "insert", "pop", "remove", "clear", "sort", "reverse",
+    "update", "setdefault", "popitem",
+}  # fmt: skip
+
+
+def _state_field(node: ast.AST, state_types: dict[str, str]) -> str | None:
+    """`self.<state>` -> the state name."""
+    if (
+        isinstance(node, ast.Attribute)
+        and _is_self(node.value)
+        and node.attr in state_types
+    ):
+        return node.attr
+    return None
+
+
+def _state_problems(
+    tree: ast.AST,
+    method_name: str,
+    state_types: dict[str, str],
+    reads: set[str],
+    writes: set[str],
+    callees: dict,
+) -> list[str]:
+    from archie.core.types import is_list
+
+    problems: list[str] = []
+    for node in ast.walk(tree):
+        name = _state_field(node, state_types)
+        if name is not None:
+            if name not in reads:
+                problems.append(
+                    f"self.{name} is state that {method_name} does not declare: "
+                    f"add 'uses {name}' (or '*{name}' to replace it)."
+                )
+            elif isinstance(node.ctx, ast.Store | ast.Del) and name not in writes:
+                problems.append(
+                    f"{method_name} replaces self.{name} but declares read-only "
+                    f"access: use '*{name}'."
+                )
+        # In place: self.x.append(...), self.x[k] = v, del self.x[k].
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _MUTATORS
+            and (field := _state_field(node.func.value, state_types)) is not None
+            and is_list(state_types[field])
+        ):
+            problems.append(
+                f"self.{field}.{node.func.attr}() changes state in place; assign a "
+                f"new value to self.{field} instead."
+            )
+        if (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.ctx, ast.Store | ast.Del)
+            and (field := _state_field(node.value, state_types)) is not None
+        ):
+            problems.append(
+                f"Item assignment on self.{field} changes state in place; assign a "
+                f"new value to self.{field} instead."
+            )
+        # Calling own methods: their state access must be covered.
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and _is_self(node.func.value)
+            and node.func.attr in callees
+        ):
+            callee = callees[node.func.attr]
+            for use in callee.uses:
+                if use.name not in reads or (use.writes and use.name not in writes):
+                    mark = "*" if use.writes else ""
+                    problems.append(
+                        f"{method_name} calls {callee.name}, which uses "
+                        f"{mark}{use.name}: declare 'uses {mark}{use.name}'."
+                    )
+    return problems

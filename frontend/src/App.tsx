@@ -314,7 +314,7 @@ export default function App() {
       ...draft,
       components: [
         ...draft.components,
-        { id, name, description: "", dependencies: [], methods: [] },
+        { id, name, description: "", dependencies: [], state: [], methods: [] },
       ],
     });
     setNewComponent("");

@@ -819,47 +819,99 @@ Version: v0.0.6
 
 ## Objective
 
-Let components remember information during one application execution.
+Let components remember information between method calls, designed from
+the start for long-lived programs (servers, interactive tools) that a later
+layer will introduce: components created once, called many times,
+possibly by overlapping requests.
 
 ## Language core
 
-Add an optional `state` section to components: typed fields with initial
-values and descriptions.
+Components get optional state fields:
 
-State is explicit. Hidden state remains forbidden.
+```text
+component CartService
+  state carts: Map[String, Cart] = {}
+  method add(owner: String, item: String, price: Float) → Void   uses *carts
+  method total(owner: String) → Float                            uses carts
+```
 
-There is no user-written constructor. Dependencies are wired by the
-compiler; state starts from its declared initial values.
+Rules:
 
-Each method declares nothing extra; its specification states how it uses
-state.
+- A state field has a name, a type, a Python-style initial value and a
+  description.
+- Initial values are literals only: numbers, strings, `True`/`False`,
+  lists `[...]`, maps `{"key": ...}` and dataclass values built from
+  literals, `Cart(items=[], total=0.0)`. No calls or other expressions.
+- State values are immutable. A method changes state by replacing a field
+  with a new value (for example the result of a dataclass method); it never
+  edits a value in place.
+- Every method declares the state it uses: `uses cart` reads it, `uses *cart`
+  may replace it. A method without a declaration cannot access state.
+  Calling one of the component's own methods requires declaring at least
+  that method's state access.
+- Updates are transactional: if a method fails, its state changes are
+  discarded.
+- One call at a time per component (actor semantics): calls to a component
+  are serialized; different components may run concurrently in the future.
+- One instance per component per program. Separate instances of the same
+  component (named instances) arrive with configuration in Layer 7.
+- There is no user-written constructor; state starts from its initial
+  values.
+
+Add `Map[String, V]` (string keys) to the type system, needed for keyed
+state such as carts by owner.
+
+Dataclasses do not have state; their fields are already immutable values.
+
+## Validation
+
+Validate:
+
+- Known state types and well-typed initial values.
+- Unique names across state, dependencies and methods of a component.
+- `uses` refers to declared state; dataclass methods declare no state use.
+- No blank initial values before building.
 
 ## Compiler
 
-Generate state fields initialized in the constructor.
+Generate:
 
-Provide the declared state to the compilation context of the component's
-own methods.
+- State initialization in the component constructor.
+- A per-component reentrant lock and, for methods that use state, a
+  wrapper that serializes calls and restores replaced state if the method
+  fails.
+- Map types and their JSON conversion at the entry point.
 
-Extend the static checks: only declared state may be read or assigned
-through `self`. Consumers can never access another component's state.
+Provide the component's state, its initial values and the method's declared
+access to the compilation context.
+
+Extend the static checks: state accessed only as declared; no in-place
+mutation of state values (list/map mutators, item assignment); calls to
+own methods covered by the caller's declared access.
 
 ## Frontend
 
-Add a `state` section to the component card with the same empty-row
-editing as dependencies.
+Add `state name: Type = initial` lines with the empty-row pattern.
+
+Add a `uses` list to component method signatures: pick declared state,
+click to toggle `*` (replace).
+
+Offer `Map[String, ...]` in type pickers.
 
 ## Demonstration
 
-Component Cart with state `total: Float = 0.0`, methods
-`add(price: Float) → Void` and `getTotal() → Float`, and an Application
-method that adds several prices and returns the total.
+Example `v0.0.6-cart`: dataclasses Purchase and Cart; component CartService
+with `state carts: Map[String, Cart] = {}`; Application adds a list of
+purchases and returns the total per owner.
+
+Also verify that a failing method leaves state unchanged.
 
 ## Acceptance criteria
 
-- State can be declared and edited in the browser.
-- Methods change state only as specified.
-- Undeclared state is rejected by the compiler.
+- State and state access can be declared and edited in the browser.
+- Methods change state only as declared, by replacing values.
+- Failed calls leave state unchanged.
+- Undeclared or in-place state changes are rejected by the compiler.
 - Components without state are unaffected.
 
 ---
@@ -891,6 +943,9 @@ Bindings (the composition root):
 - The project chooses which component implements each interface and sets
   configuration values.
 - One binding per interface in this layer.
+- Named instances: several separately configured instances of the same
+  component (for example a user cache and a product cache), each with its
+  own state. Dependencies may refer to a named instance.
 
 Inheritance remains out of scope. Composition and interfaces replace it.
 

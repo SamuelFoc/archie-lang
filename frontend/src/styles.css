@@ -36,6 +36,7 @@
   --syn-punct: #393a34;
   --syn-spec: #ce9178;
   --syn-bracket: #b58900;
+  --syn-literal: #098658;
 }
 
 :root[data-theme="dark"] {
@@ -70,6 +71,7 @@
   --syn-punct: #d4d4d4;
   --syn-spec: #ce9178;
   --syn-bracket: #ffd700;
+  --syn-literal: #b5cea8;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -391,3 +393,21 @@ button.decl-keyword.visibility:disabled:hover { border-color: transparent; }
 .method .signature-line > button.icon.make-entry {
   position: absolute; top: 4px; right: 24px; color: var(--success); font-size: 11px;
 }
+
+/* State lines and `uses` on method signatures. */
+.punct.assign { margin: 0 6px; }
+.class-card .code-input.literal { color: var(--syn-literal); }
+.uses { display: inline-flex; align-items: center; margin-left: 10px; }
+.uses-keyword { margin-right: 6px !important; font-weight: 600; }
+.use { display: inline-flex; align-items: center; }
+button.use-name {
+  border: 1px solid transparent; background: none; padding: 0 2px; font: inherit; border-radius: 4px;
+  color: var(--syn-variable); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+}
+button.use-name:hover { border-color: var(--border); }
+button.use-name.missing { color: var(--danger); }
+.use .star { color: var(--syn-keyword); font-weight: 700; }
+.use:hover button.icon.mini, .use button.icon.mini:focus { opacity: 1; }
+/* The empty `uses` slot appears while working on a method, like `param`. */
+.method:not(:hover):not(:focus-within) .use-draft { display: none; }
+.method:not(:hover):not(:focus-within) .uses:not(:has(.use)) { display: none; }
