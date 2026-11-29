@@ -185,6 +185,11 @@ needs the user's key (Demo cannot implement dataclass behavior).
 
 ## Roadmap notes
 
+Part 2 of the roadmap (after v0.1.0) is in `docs/implementation-plan-2.md`
+(Layers 12–18: vocabulary of real apps, capabilities, storage, long-lived
+programs, HTTP APIs, external services, production readiness).
+
+
 Restructured with the user on 2026-11-29 (`implementation-plan.md` updated):
 
 | Layer | Version | Content |

@@ -210,6 +210,25 @@ describe("Archie IDE", () => {
     expect(within(sidebar).getByRole("button", { name: /^Application/ })).not.toHaveTextContent("root");
   });
 
+  it("saves with Cmd/Ctrl+S, also while typing in a field", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(screen.getByLabelText("New project name"), "Keys");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    const responsibility = await screen.findByLabelText("Component responsibility");
+    await user.type(responsibility, "Saved by shortcut.");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+
+    await user.keyboard("{Meta>}s{/Meta}");
+    await screen.findByText("All changes saved");
+    expect(backend.projects.get("keys")?.components[0]?.description).toBe("Saved by shortcut.");
+
+    await user.type(responsibility, " Again.");
+    await user.keyboard("{Control>}s{/Control}");
+    await screen.findByText("All changes saved");
+    expect(backend.projects.get("keys")?.components[0]?.description).toBe("Saved by shortcut. Again.");
+  });
+
   it("reopens the project named in the URL", async () => {
     backend.projects.set("saved", {
       schema_version: 1,

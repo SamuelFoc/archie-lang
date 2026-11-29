@@ -48,3 +48,17 @@ test("invalid names are rejected by the backend and not saved", async ({ page })
   await expect(page.getByRole("combobox", { name: "Add declaration" })).toBeVisible();
   await expect(page.getByLabel("Method name", { exact: true })).toHaveCount(0);
 });
+
+test("Cmd/Ctrl+S saves", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("New project name").fill("Shortcut");
+  await page.getByRole("button", { name: "Create" }).click();
+  await page.getByLabel("Component responsibility").fill("Saved with the keyboard.");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+
+  await page.keyboard.press("ControlOrMeta+s");
+
+  await expect(page.getByText("All changes saved")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Component responsibility")).toHaveValue("Saved with the keyboard.");
+});

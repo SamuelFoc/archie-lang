@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api, followJob } from "./api/client";
 import type { ConsoleState } from "./buildConsole";
@@ -219,6 +219,23 @@ export default function App() {
     if (await persist()) setNotice({ kind: "info", message: "Saved." });
     setBusy(false);
   };
+
+  // ⌘S / Ctrl+S saves from anywhere (also while typing) and never opens the
+  // browser's "Save page" dialog. A ref keeps the listener on current state.
+  const shortcutSave = useRef<() => void>(() => {});
+  shortcutSave.current = () => {
+    if (draft && dirty && !busy) void save();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        shortcutSave.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Validate and Build operate on saved source, so unsaved edits are saved first.
   const withSavedProject = async (action: (id: string) => Promise<void>) => {
@@ -486,6 +503,8 @@ export default function App() {
           className="primary"
           onClick={save}
           disabled={!draft || busy || !dirty}
+          title={`Save (${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+"}S)`}
+          aria-keyshortcuts="Meta+S Control+S"
         >
           Save
         </button>

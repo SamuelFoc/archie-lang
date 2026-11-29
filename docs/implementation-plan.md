@@ -1359,6 +1359,13 @@ Archie v0.1.0 is a usable local IDE where a developer can define software archit
 
 ---
 
+## Next: Part 2
+
+After Layer 11 (v0.1.0), continue with
+[implementation-plan-2.md](implementation-plan-2.md): real applications
+(new types and declared errors, capabilities, storage, long-lived services,
+HTTP APIs, external services, production readiness).
+
 ## 6. Deferred features
 
 Do not implement during this roadmap:
