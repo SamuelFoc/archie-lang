@@ -5,9 +5,11 @@ implementations and never writes classes, constructors or wiring.
 """
 
 from archie.compiler.provider import ImplementationRequest
+from archie.core.models import Dataclass
 from archie.core.models import Method
+from archie.core.types import display
 
-PROMPT_VERSION = "2"
+PROMPT_VERSION = "3"
 
 PYTHON_TYPES = {
     "String": "str",
@@ -28,12 +30,15 @@ that it fulfils its natural-language behavior specification.
 Rules:
 - Return only the statements of the method body, without the `def` line and
   without indentation of the outer level. Do not define classes.
-- The method receives `self` and its declared parameters. Use them by name.
+- The method receives `self` (or `cls` for a dataclass constructor) and its
+  declared parameters. Use them by name.
 - You may call other methods of the same component as `self.<method>(...)`
   and public methods of direct dependencies as `self.<alias>.<method>(...)`,
   exactly as listed in the context. Call them with keyword arguments.
 - You must not access any other component, module, attribute or state. Do
-  not assign attributes on `self`: components have no persistent state.
+  not assign attributes on `self`: components have no persistent state and
+  dataclasses are immutable. Dataclasses listed in the context may be used
+  by name anywhere.
   Local variables and nested helper functions are fine.
 - Imports: list required modules in `imports` (module names only, e.g.
   "math"). Only modules from the allowed list may be used. Never write
@@ -50,45 +55,103 @@ Rules:
 """
 
 
-def _signature(method: Method) -> str:
-    params = ", ".join(f"{p.name}: {p.type.value}" for p in method.parameters)
-    return f"{method.name}({params}) -> {method.returns.value}"
+def _signature(method: Method, names: dict[str, str]) -> str:
+    params = ", ".join(f"{p.name}: {display(p.type, names)}" for p in method.parameters)
+    return f"{method.name}({params}) -> {display(method.returns, names)}"
 
 
-def _contract(method: Method, indent: str = "  ") -> str:
+def _contract(
+    method: Method, names: dict[str, str], indent: str = "  ", prefix: str = ""
+) -> str:
     private = " (private)" if method.visibility == "private" else ""
-    lines = [f"{indent}- {_signature(method)}{private}"]
+    lines = [f"{indent}- {prefix}{_signature(method, names)}{private}"]
     description = " ".join(method.description.split())
     if description:
         lines.append(f"{indent}  Behavior: {description}")
     return "\n".join(lines)
 
 
+def _python_type(type_ref: str, names: dict[str, str]) -> str:
+    from archie.compiler.python_target import python_type
+
+    return python_type(type_ref, names)
+
+
+def _dataclass_context(d: Dataclass, names: dict[str, str], own: bool) -> str:
+    fields = ", ".join(f"{f.name}: {display(f.type, names)}" for f in d.fields)
+    lines = [f"  {d.name}({fields})"]
+    if d.description.strip():
+        lines.append(f"    {' '.join(d.description.split())}")
+    for f in d.fields:
+        if f.description.strip():
+            lines.append(f"    field {f.name}: {' '.join(f.description.split())}")
+    # Private members are visible only inside the dataclass itself.
+    visible = [m for m in d.constructors if own or m.visibility == "public"]
+    lines += [_contract(m, names, "    ", f"constructor {d.name}.") for m in visible]
+    visible = [m for m in d.methods if own or m.visibility == "public"]
+    lines += [_contract(m, names, "    ", "method ") for m in visible]
+    return "\n".join(lines)
+
+
 def build_input(request: ImplementationRequest) -> str:
-    component = request.component
+    owner = request.component
     method = request.method
-    others = [m for m in component.methods if m.name != method.name]
+    names = request.type_names()
+    others = [
+        m
+        for m in [*owner.methods, *getattr(owner, "constructors", [])]
+        if m.name != method.name
+    ]
+    params = [f"{p.name}: {_python_type(p.type, names)}" for p in method.parameters]
+    receiver = "cls" if request.constructor else "self"
+    returns = _python_type(method.returns, names)
+    if request.owner_is_dataclass:
+        role = (
+            f"Constructor of dataclass {owner.name}: a @classmethod that creates "
+            f"and returns a new {owner.name} (use cls(...) or {owner.name}(...))."
+            if request.constructor
+            else f"Method of the immutable dataclass {owner.name}. Read fields "
+            "through self; never change them. Return new values instead, e.g. "
+            "with dataclasses.replace(self, ...)."
+        )
+        identity = f"Dataclass: {owner.name} (id: {owner.id})"
+    else:
+        role = "Method of a component (one shared instance per program run)."
+        identity = f"Component: {owner.name} (id: {owner.id})"
     sections = [
         f"Target language: Python 3.13 (prompt version {PROMPT_VERSION})",
         "Archie types map to Python as: "
-        + ", ".join(f"{k} -> {v}" for k, v in PYTHON_TYPES.items()),
-        f"Component: {component.name} (id: {component.id})",
-        f"Responsibility: {' '.join(component.description.split())}",
-        "Method to implement:\n" + _contract(method),
-        "Python signature: def "
-        + method.name
-        + "("
-        + ", ".join(
-            ["self"] + [f"{p.name}: {PYTHON_TYPES[p.type]}" for p in method.parameters]
-        )
-        + f") -> {PYTHON_TYPES[method.returns]}",
-        "Other methods of this component (callable via self):\n"
-        + ("\n".join(_contract(m) for m in others) if others else "  (none)"),
+        + ", ".join(f"{k} -> {v}" for k, v in PYTHON_TYPES.items())
+        + ", List[T] -> list[T], dataclasses -> frozen Python dataclasses",
+        identity,
+        f"Description: {' '.join(owner.description.split())}",
+        role,
+        "Method to implement:\n" + _contract(method, names),
+        f"Python signature: def {method.name}({', '.join([receiver, *params])})"
+        f" -> {returns}",
+        "Other methods of this "
+        + ("dataclass" if request.owner_is_dataclass else "component")
+        + " (callable via self or cls):\n"
+        + ("\n".join(_contract(m, names) for m in others) if others else "  (none)"),
     ]
-    if request.dependencies:
+    if request.dataclasses:
+        sections.append(
+            "Dataclasses (frozen; available by name; construct with "
+            "Name(field=...); create modified copies with dataclasses.replace):\n"
+            + "\n".join(
+                _dataclass_context(d, names, d.id == owner.id)
+                for d in request.dataclasses
+            )
+        )
+    if request.owner_is_dataclass:
+        pass  # Dataclasses have no dependencies.
+    elif request.dependencies:
         deps = []
         for d in request.dependencies:
-            methods = "\n".join(_contract(m, "    ") for m in d.methods) or "    (none)"
+            methods = (
+                "\n".join(_contract(m, names, "    ") for m in d.methods)
+                or "    (none)"
+            )
             deps.append(f"  self.{d.alias}: {d.component_name}\n{methods}")
         sections.append("Direct dependencies:\n" + "\n".join(deps))
     else:

@@ -365,3 +365,8 @@ button.decl-keyword.visibility:hover { border-color: var(--border); }
 .class-card .method { position: relative; padding-right: 26px; }
 .method .signature-line > button.icon.danger { position: absolute; top: 4px; right: 2px; }
 .graph-note { margin: 4px 8px 2px; font-size: 12px; }
+
+.sidebar-heading { margin-top: 18px !important; }
+.fixed-type { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; padding: 1px; }
+.class-card .fixed-type { color: var(--syn-type); }
+textarea.json-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }

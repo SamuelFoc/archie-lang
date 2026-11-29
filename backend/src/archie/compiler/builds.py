@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel
 from pydantic import ConfigDict
 
-from archie.core.models import ArchieType
+from archie.core.models import DataclassField
 from archie.core.models import Parameter
 
 _BUILD_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -38,8 +38,22 @@ class BuildManifest(BaseModel):
     root_component: str
     entry_method: str
     entry_parameters: list[Parameter]
-    entry_returns: ArchieType
+    entry_returns: str
+    # Field layouts of all dataclasses, to check run arguments and to build
+    # input forms without the project source.
+    dataclasses: list["DataclassShape"] = []
     files: list[str]
+
+
+class DataclassShape(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+    id: str
+    name: str
+    fields: list[DataclassField]
+
+
+BuildManifest.model_rebuild()
 
 
 class Build(BaseModel):

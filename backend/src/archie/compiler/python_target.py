@@ -1,13 +1,17 @@
 """Python compilation target.
 
-Generates deterministic Python source: a `components` package with one
-module per reachable component, plus an entry-point script that constructs
-the dependency hierarchy (one shared instance per component) and calls the
-entry method. Only method bodies come from the provider.
+Generates deterministic Python source:
 
-Generated modules refer to each other only through private module aliases
-(`_c_<module>`), so component names and IDs never shadow standard-library
-modules or the names the entry point uses.
+- `archie_values.py`: one frozen dataclass per Archie dataclass (only if the
+  project has any). Constructors become class methods.
+- `components/<module>.py`: one module per component reachable from the root.
+- `archie_main.py`: the entry point. It decodes JSON arguments into Python
+  values, constructs the dependency hierarchy (one shared instance per
+  component), calls the entry method, checks and encodes the result.
+
+Only method bodies come from the provider. Component modules refer to each
+other only through private module aliases (`_c_<module>`); dataclasses are
+imported by name so generated code can write `Money(...)` directly.
 """
 
 import builtins
@@ -26,27 +30,39 @@ from archie.compiler.provider import ImplementationProvider
 from archie.compiler.provider import ImplementationRequest
 from archie.core.diagnostics import Diagnostic
 from archie.core.graph import DependencyGraph
-from archie.core.models import ArchieType
 from archie.core.models import Component
+from archie.core.models import Dataclass
 from archie.core.models import Method
 from archie.core.models import Project
 from archie.core.models import Visibility
+from archie.core.types import ListOf
+from archie.core.types import display
+from archie.core.types import parse
 
 TARGET = "python"
 ENTRY_FILE = "archie_main.py"
 PACKAGE = "components"
+VALUES_MODULE = "archie_values"
 RESULT_MARKER = "__ARCHIE_RESULT__"
 
 PYTHON_TYPES = {
-    ArchieType.STRING: "str",
-    ArchieType.INTEGER: "int",
-    ArchieType.FLOAT: "float",
-    ArchieType.BOOLEAN: "bool",
-    ArchieType.VOID: "None",
+    "String": "str",
+    "Integer": "int",
+    "Float": "float",
+    "Boolean": "bool",
+    "Void": "None",
 }
 
 _BUILTINS = set(dir(builtins))
 _IMPORT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
+# Names a dataclass may not take: they are imported into generated modules.
+_RESERVED_TYPE_NAMES = {
+    *ALLOWED_IMPORTS,
+    "dataclasses",
+    "typing",
+    VALUES_MODULE,
+    PACKAGE,
+}
 
 
 def module_name(component: Component) -> str:
@@ -55,6 +71,19 @@ def module_name(component: Component) -> str:
 
 def module_alias(component: Component) -> str:
     return f"_c_{module_name(component)}"
+
+
+def python_type(type_ref: str, names: dict[str, str], prefix: str = "") -> str:
+    """Python annotation for an Archie type; dataclass IDs become class names."""
+
+    def render(expr) -> str:
+        if isinstance(expr, ListOf):
+            return f"list[{render(expr.item)}]"
+        if expr.primitive:
+            return PYTHON_TYPES[expr.name]
+        return prefix + names[expr.name]
+
+    return render(parse(type_ref))
 
 
 def check_names(project: Project) -> list[Diagnostic]:
@@ -67,6 +96,23 @@ def check_names(project: Project) -> list[Diagnostic]:
                 severity="error", code="invalid_python_name", message=message, **where
             )
         )
+
+    def check_methods(owner, methods: list[Method]) -> None:
+        for m in methods:
+            if keyword.iskeyword(m.name):
+                error(
+                    f"Method name {m.name!r} cannot be used in Python.",
+                    component_id=owner.id,
+                    method=m.name,
+                )
+            for p in m.parameters:
+                if keyword.iskeyword(p.name) or p.name.startswith("_c_"):
+                    error(
+                        f"Parameter name {p.name!r} in {owner.name}.{m.name} cannot be "
+                        "used in Python.",
+                        component_id=owner.id,
+                        method=m.name,
+                    )
 
     modules: dict[str, str] = {}
     for c in project.components:
@@ -89,21 +135,21 @@ def check_names(project: Project) -> list[Diagnostic]:
                     "Python.",
                     component_id=c.id,
                 )
-        for m in c.methods:
-            if keyword.iskeyword(m.name):
+        check_methods(c, c.methods)
+
+    for d in project.dataclasses:
+        if keyword.iskeyword(d.name) or d.name in _BUILTINS | _RESERVED_TYPE_NAMES:
+            error(
+                f"Dataclass name {d.name!r} cannot be used in Python.",
+                component_id=d.id,
+            )
+        for f in d.fields:
+            if keyword.iskeyword(f.name):
                 error(
-                    f"Method name {m.name!r} cannot be used in Python.",
-                    component_id=c.id,
-                    method=m.name,
+                    f"Field name {f.name!r} in {d.name} cannot be used in Python.",
+                    component_id=d.id,
                 )
-            for p in m.parameters:
-                if keyword.iskeyword(p.name) or p.name.startswith("_c_"):
-                    error(
-                        f"Parameter name {p.name!r} in {c.name}.{m.name} cannot be "
-                        "used in Python.",
-                        component_id=c.id,
-                        method=m.name,
-                    )
+        check_methods(d, [*d.constructors, *d.methods])
     return diagnostics
 
 
@@ -118,9 +164,12 @@ def _comment(text: str, indent: str) -> list[str]:
     return [f"{indent}# {line}".rstrip() for line in text.strip().splitlines()]
 
 
-def _signature(method: Method) -> str:
-    params = ["self"] + [f"{p.name}: {PYTHON_TYPES[p.type]}" for p in method.parameters]
-    return f"def {method.name}({', '.join(params)}) -> {PYTHON_TYPES[method.returns]}:"
+def _signature(method: Method, names: dict[str, str], receiver: str = "self") -> str:
+    params = [receiver] + [
+        f"{p.name}: {python_type(p.type, names)}" for p in method.parameters
+    ]
+    returns = python_type(method.returns, names)
+    return f"def {method.name}({', '.join(params)}) -> {returns}:"
 
 
 def _indent(body: str, indent: str) -> list[str]:
@@ -128,11 +177,26 @@ def _indent(body: str, indent: str) -> list[str]:
 
 
 def plan_requests(project: Project) -> list[ImplementationRequest]:
-    """One request per method of every reachable component, in construction
-    order. Each request carries only its direct dependencies' contracts."""
+    """One request per method: every dataclass constructor and method, then
+    every method of each reachable component in construction order. Each
+    component request carries only its direct dependencies' public contracts."""
+    dataclasses = tuple(project.dataclasses)
+    common = {
+        "target": TARGET,
+        "allowed_imports": ALLOWED_IMPORTS,
+        "dataclasses": dataclasses,
+    }
+    requests = []
+    for d in dataclasses:
+        for c in d.constructors:
+            requests.append(
+                ImplementationRequest(component=d, method=c, constructor=True, **common)
+            )
+        for m in d.methods:
+            requests.append(ImplementationRequest(component=d, method=m, **common))
+
     by_id = {c.id: c for c in project.components}
     graph = DependencyGraph(project)
-    requests = []
     for component_id in graph.construction_order():
         component = by_id[component_id]
         contracts = [
@@ -151,46 +215,112 @@ def plan_requests(project: Project) -> list[ImplementationRequest]:
         for method in component.methods:
             requests.append(
                 ImplementationRequest(
-                    target=TARGET,
-                    component=component,
-                    method=method,
-                    dependencies=contracts,
-                    allowed_imports=ALLOWED_IMPORTS,
+                    component=component, method=method, dependencies=contracts, **common
                 )
             )
     return requests
+
+
+def _collect_imports(
+    owner_id: str,
+    methods: list[Method],
+    implementations: dict[MethodKey, Implementation],
+) -> set[str]:
+    imports: set[str] = set()
+    for method in methods:
+        for name in implementations[(owner_id, method.name)].imports:
+            if not _IMPORT.fullmatch(name):
+                raise ValueError(f"Invalid import from provider: {name!r}")
+            imports.add(name)
+    return imports
+
+
+def _method_block(
+    method: Method,
+    impl: Implementation,
+    names: dict[str, str],
+    *,
+    constructor: bool = False,
+) -> list[str]:
+    head = ["    @classmethod"] if constructor else []
+    receiver = "cls" if constructor else "self"
+    return head + [
+        f"    {_signature(method, names, receiver)}",
+        *_comment(method.description, "        "),
+        *_indent(impl.body, "        "),
+    ]
+
+
+def render_values(
+    dataclasses: list[Dataclass], implementations: dict[MethodKey, Implementation]
+) -> str:
+    """The module defining every dataclass."""
+    names = {d.id: d.name for d in dataclasses}
+    imports = {"dataclasses"}
+    for d in dataclasses:
+        imports |= _collect_imports(
+            d.id, [*d.constructors, *d.methods], implementations
+        )
+
+    lines = [
+        "# Generated by Archie from the project's dataclasses. Do not edit.",
+        "",
+        "from __future__ import annotations",
+        "",
+        *[f"import {name}" for name in sorted(imports)],
+    ]
+    for d in dataclasses:
+        lines += ["", "", "@dataclasses.dataclass(frozen=True)", f"class {d.name}:"]
+        blocks: list[list[str]] = []
+        if d.description.strip():
+            blocks.append(_comment(d.description, "    "))
+        if d.fields:
+            blocks.append(
+                [f"    {f.name}: {python_type(f.type, names)}" for f in d.fields]
+            )
+        for c in d.constructors:
+            blocks.append(
+                _method_block(
+                    c, implementations[(d.id, c.name)], names, constructor=True
+                )
+            )
+        for m in d.methods:
+            blocks.append(_method_block(m, implementations[(d.id, m.name)], names))
+        if not blocks:
+            blocks.append(["    pass"])
+        for i, block in enumerate(blocks):
+            if i:
+                lines.append("")
+            lines += block
+    return "\n".join(lines) + "\n"
 
 
 def render_component(
     component: Component,
     dependencies: list[tuple[str, Component]],
     implementations: dict[MethodKey, Implementation],
+    dataclasses: list[Dataclass] | None = None,
 ) -> str:
     """Deterministic module source for one component.
 
     `dependencies` pairs each alias with the referenced component.
     """
-    imports: set[str] = set()
-    methods: list[list[str]] = []
-    for method in component.methods:
-        impl = implementations[(component.id, method.name)]
-        for name in impl.imports:
-            if not _IMPORT.fullmatch(name):
-                raise ValueError(f"Invalid import from provider: {name!r}")
-            imports.add(name)
-        methods.append(
-            [
-                f"    {_signature(method)}",
-                *_comment(method.description, "        "),
-                *_indent(impl.body, "        "),
-            ]
-        )
+    dataclasses = dataclasses or []
+    names = {d.id: d.name for d in dataclasses}
+    imports = _collect_imports(component.id, component.methods, implementations)
+    methods = [
+        _method_block(m, implementations[(component.id, m.name)], names)
+        for m in component.methods
+    ]
 
     lines = [f"# Generated by Archie from component {component.id!r}. Do not edit.", ""]
     lines += [f"import {name}" for name in sorted(imports)]
     dep_modules = sorted({module_name(dep) for _, dep in dependencies})
     lines += [f"from {PACKAGE} import {m} as _c_{m}" for m in dep_modules]
-    if imports or dep_modules:
+    if dataclasses:
+        value_names = ", ".join(sorted(names.values()))
+        lines.append(f"from {VALUES_MODULE} import {value_names}")
+    if imports or dep_modules or dataclasses:
         lines.append("")
     lines += ["", f"class {component.name}:"]
     body: list[list[str]] = []
@@ -214,13 +344,52 @@ def render_component(
     return "\n".join(lines) + "\n"
 
 
-_RETURN_CHECKS = {
-    ArchieType.STRING: "isinstance(value, str)",
-    ArchieType.INTEGER: "isinstance(value, int) and not isinstance(value, bool)",
-    ArchieType.FLOAT: "isinstance(value, float) and math.isfinite(value)",
-    ArchieType.BOOLEAN: "isinstance(value, bool)",
-    ArchieType.VOID: "value is None",
-}
+# Runtime helpers of the entry point: JSON <-> Python values by declared type.
+_BOUNDARY = '''
+def decode(tp, value):
+    """JSON value -> Python value of the declared type (already validated)."""
+    if typing.get_origin(tp) is list:
+        (item,) = typing.get_args(tp)
+        return [decode(item, v) for v in value]
+    if dataclasses.is_dataclass(tp):
+        hints = typing.get_type_hints(tp)
+        return tp(**{f.name: decode(hints[f.name], value[f.name])
+                     for f in dataclasses.fields(tp)})
+    if tp is float:
+        return float(value)
+    return value
+
+
+def conforms(tp, value):
+    """Does a returned value match the declared Archie type?"""
+    if tp is None:
+        return value is None
+    if typing.get_origin(tp) is list:
+        (item,) = typing.get_args(tp)
+        return isinstance(value, list) and all(conforms(item, v) for v in value)
+    if dataclasses.is_dataclass(tp):
+        hints = typing.get_type_hints(tp)
+        return isinstance(value, tp) and all(
+            conforms(hints[f.name], getattr(value, f.name))
+            for f in dataclasses.fields(tp))
+    if tp is bool:
+        return isinstance(value, bool)
+    if tp is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    if tp is float:
+        return isinstance(value, float) and math.isfinite(value)
+    return isinstance(value, tp)
+
+
+def encode(value):
+    """Python value -> JSON value."""
+    if dataclasses.is_dataclass(value):
+        fields = dataclasses.fields(value)
+        return {f.name: encode(getattr(value, f.name)) for f in fields}
+    if isinstance(value, list):
+        return [encode(v) for v in value]
+    return value
+'''
 
 
 def _entry_point(
@@ -228,10 +397,14 @@ def _entry_point(
     dependencies: dict[str, list[tuple[str, Component]]],
     root: Component,
     method: Method,
+    dataclasses: list[Dataclass],
 ) -> str:
-    imports = "\n".join(
+    names = {d.id: d.name for d in dataclasses}
+    module_imports = [
         f"from {PACKAGE} import {module_name(c)} as {module_alias(c)}" for c in order
-    )
+    ]
+    if dataclasses:
+        module_imports.insert(0, f"import {VALUES_MODULE} as _v")
     construct = []
     for c in order:
         args = ", ".join(
@@ -241,35 +414,46 @@ def _entry_point(
             f"    {module_alias(c)}_instance = {module_alias(c)}.{c.name}({args})"
         )
     construct.append(f"    return {module_alias(root)}_instance")
-    construction = "\n".join(construct)
-    return f'''# Generated by Archie. Do not edit.
-# Reads entry arguments as JSON from stdin and prints the result envelope.
-
-import json
-import math
-import sys
-import traceback
-
-{imports}
+    parameters = ", ".join(
+        f"{p.name!r}: {python_type(p.type, names, '_v.')}" for p in method.parameters
+    )
+    returns = python_type(method.returns, names, "_v.")
+    returns_label = display(method.returns, names)
+    return (
+        "# Generated by Archie. Do not edit.\n"
+        "# Reads entry arguments as JSON from stdin and prints the result envelope.\n"
+        "\n"
+        "import dataclasses\n"
+        "import json\n"
+        "import math\n"
+        "import sys\n"
+        "import traceback\n"
+        "import typing\n"
+        "\n"
+        + "\n".join(module_imports)
+        + f"""
 
 MARKER = {RESULT_MARKER!r}
-
+PARAMETERS = {{{parameters}}}
+RETURNS = {returns}
+{_BOUNDARY}
 
 def construct():
     # Dependency-first; one shared instance per component.
-{construction}
+{chr(10).join(construct)}
 
 
 def main() -> None:
-    arguments = json.load(sys.stdin)
+    raw = json.load(sys.stdin)
     try:
+        arguments = {{name: decode(PARAMETERS[name], v) for name, v in raw.items()}}
         value = construct().{method.name}(**arguments)
-        if not ({_RETURN_CHECKS[method.returns]}):
+        if not conforms(RETURNS, value):
             raise TypeError(
-                "{root.name}.{method.name} must return {method.returns.value}, "
+                "{root.name}.{method.name} must return {returns_label}, "
                 f"got {{type(value).__name__}}"
             )
-        envelope = {{"ok": True, "value": value}}
+        envelope = {{"ok": True, "value": encode(value)}}
     except Exception as exc:
         traceback.print_exc()
         envelope = {{"ok": False, "error": f"{{type(exc).__name__}}: {{exc}}"}}
@@ -280,7 +464,8 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-'''
+"""
+    )
 
 
 def compile_project(
@@ -291,7 +476,8 @@ def compile_project(
     workers: int = 1,
     emit: EventSink | None = None,
 ) -> CompileResult:
-    """Compile a validated project: only components reachable from the root."""
+    """Compile a validated project: all dataclasses and the components
+    reachable from the root."""
     kwargs = {"emit": emit} if emit else {}
     generated = generate(
         plan_requests(project),
@@ -326,9 +512,15 @@ def assemble(
     entry = next(m for m in root.methods if m.name == project.entry_method)
 
     files: dict[str, str] = {f"{PACKAGE}/__init__.py": ""}
+    if project.dataclasses:
+        files[f"{VALUES_MODULE}.py"] = render_values(
+            project.dataclasses, implementations
+        )
     for component in order:
         files[f"{PACKAGE}/{module_name(component)}.py"] = render_component(
-            component, dependencies[component.id], implementations
+            component, dependencies[component.id], implementations, project.dataclasses
         )
-    files[ENTRY_FILE] = _entry_point(order, dependencies, root, entry)
+    files[ENTRY_FILE] = _entry_point(
+        order, dependencies, root, entry, project.dataclasses
+    )
     return files

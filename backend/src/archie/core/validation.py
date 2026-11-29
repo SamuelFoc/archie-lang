@@ -10,8 +10,12 @@ from collections import Counter
 
 from archie.core.diagnostics import Diagnostic
 from archie.core.graph import DependencyGraph
+from archie.core.models import Method
 from archie.core.models import Project
 from archie.core.models import Visibility
+from archie.core.types import PRIMITIVES
+from archie.core.types import dataclass_ids
+from archie.core.types import is_list
 
 
 def validate_project(project: Project) -> list[Diagnostic]:
@@ -24,24 +28,31 @@ def validate_project(project: Project) -> list[Diagnostic]:
 
     names = {c.id: c.name for c in project.components}
 
-    for component_id, count in Counter(c.id for c in project.components).items():
+    for component_id, count in Counter(
+        [c.id for c in project.components] + [d.id for d in project.dataclasses]
+    ).items():
         if count > 1:
             error(
                 "duplicate_component_id",
-                f"Component ID {component_id!r} is used {count} times.",
+                f"ID {component_id!r} is used {count} times.",
                 component_id=component_id,
             )
 
-    seen_names: set[str] = set()
-    for component in project.components:
-        if component.name in seen_names:
+    # Component and dataclass names share one namespace with built-in types.
+    seen_names: set[str] = {*PRIMITIVES, "List"}
+    for item in [*project.components, *project.dataclasses]:
+        if item.name in seen_names:
             error(
                 "duplicate_component_name",
-                f"Component name {component.name!r} is used more than once.",
-                component_id=component.id,
+                f"Name {item.name!r} is already used by another component, "
+                "dataclass or built-in type.",
+                component_id=item.id,
             )
-        seen_names.add(component.name)
+        seen_names.add(item.name)
 
+    _validate_dataclasses(project, error)
+
+    for component in project.components:
         if not component.description.strip():
             error(
                 "missing_responsibility",
@@ -99,3 +110,80 @@ def validate_project(project: Project) -> list[Diagnostic]:
             )
 
     return diagnostics
+
+
+def _type_uses(project: Project):
+    """Every type reference: (owner id, method name or None, label, type)."""
+    for owner in [*project.components, *project.dataclasses]:
+        methods: list[Method] = [*owner.methods, *getattr(owner, "constructors", [])]
+        for m in methods:
+            yield owner.id, m.name, f"{owner.name}.{m.name} return type", m.returns
+            for p in m.parameters:
+                yield owner.id, m.name, f"{owner.name}.{m.name}({p.name})", p.type
+    for d in project.dataclasses:
+        for f in d.fields:
+            yield d.id, None, f"{d.name}.{f.name}", f.type
+
+
+def _validate_dataclasses(project: Project, error) -> None:
+    known = {d.id: d for d in project.dataclasses}
+    component_ids = {c.id for c in project.components}
+
+    for owner_id, method, label, type_ref in _type_uses(project):
+        for ref in dataclass_ids(type_ref):
+            if ref in known:
+                continue
+            hint = " Components are not value types." if ref in component_ids else ""
+            where = {"component_id": owner_id} | ({"method": method} if method else {})
+            error("unknown_type", f"{label} uses unknown type {ref!r}.{hint}", **where)
+
+    for d in project.dataclasses:
+        if not d.description.strip():
+            error(
+                "missing_responsibility",
+                f"Dataclass {d.name} has no description.",
+                component_id=d.id,
+            )
+        for m in [*d.constructors, *d.methods]:
+            if not m.description.strip():
+                error(
+                    "missing_behavior",
+                    f"{d.name}.{m.name} has no behavior description.",
+                    component_id=d.id,
+                    method=m.name,
+                )
+        for c in d.constructors:
+            if c.returns != d.id:
+                error(
+                    "constructor_return",
+                    f"Constructor {d.name}.{c.name} must return {d.name}.",
+                    component_id=d.id,
+                    method=c.name,
+                )
+
+    # A dataclass may not contain itself through direct (non-list) fields:
+    # such a value could never be constructed.
+    direct = {
+        d.id: [f.type for f in d.fields if not is_list(f.type) and f.type in known]
+        for d in project.dataclasses
+    }
+    reported: set[frozenset[str]] = set()
+
+    def visit(node: str, path: list[str]) -> None:
+        for nxt in direct.get(node, []):
+            if nxt in path:
+                cycle = path[path.index(nxt) :] + [nxt]
+                if frozenset(cycle) not in reported:
+                    reported.add(frozenset(cycle))
+                    error(
+                        "recursive_dataclass",
+                        "Dataclass contains itself: "
+                        + " → ".join(known[i].name for i in cycle)
+                        + ". Use a List field instead.",
+                        component_id=cycle[0],
+                    )
+            else:
+                visit(nxt, [*path, nxt])
+
+    for d in project.dataclasses:
+        visit(d.id, [d.id])

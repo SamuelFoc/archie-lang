@@ -64,8 +64,8 @@ class DemoImplementationProvider:
                 )
             if params[0].type != method.returns:
                 raise UnsupportedBehaviorError(
-                    f"Parameter {params[0].name} is {params[0].type.value} but the "
-                    f"method returns {method.returns.value}."
+                    f"Parameter {params[0].name} is {params[0].type} but the "
+                    f"method returns {method.returns}."
                 )
             return Implementation(body=f"return {params[0].name}")
 
@@ -118,19 +118,19 @@ class DemoImplementationProvider:
         for name, param in zip(names, target.parameters, strict=True):
             if own[name].type != param.type:
                 raise UnsupportedBehaviorError(
-                    f"{name} is {own[name].type.value} but "
+                    f"{name} is {own[name].type} but "
                     f"{dependency.component_name}.{target.name} expects "
-                    f"{param.name}: {param.type.value}."
+                    f"{param.name}: {param.type}."
                 )
         if target.returns != method.returns:
             raise UnsupportedBehaviorError(
                 f"{dependency.component_name}.{target.name} returns "
-                f"{target.returns.value} but {method.name} returns "
-                f"{method.returns.value}."
+                f"{target.returns} but {method.name} returns "
+                f"{method.returns}."
             )
         args = ", ".join(
             f"{p.name}={n}" for n, p in zip(names, target.parameters, strict=True)
         )
         call = f"self.{alias}.{target.name}({args})"
-        body = call if method.returns.value == "Void" else f"return {call}"
+        body = call if method.returns == "Void" else f"return {call}"
         return Implementation(body=body)

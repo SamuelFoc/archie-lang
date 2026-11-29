@@ -10,6 +10,7 @@ from dataclasses import field
 from typing import Protocol
 
 from archie.core.models import Component
+from archie.core.models import Dataclass
 from archie.core.models import Method
 
 
@@ -41,12 +42,26 @@ class ImplementationRequest:
     """
 
     target: str
-    component: Component
+    # The owner of the method: a component, or a dataclass for dataclass
+    # methods and constructors.
+    component: Component | Dataclass
     method: Method
     dependencies: list[DependencyContract] = field(default_factory=list)
     allowed_imports: tuple[str, ...] = ()
+    # All dataclass definitions (methods may use any of them internally).
+    dataclasses: tuple[Dataclass, ...] = ()
+    # A dataclass constructor: no instance; receives the class as `cls`.
+    constructor: bool = False
     previous: Implementation | None = None
     problems: tuple[str, ...] = ()
+
+    @property
+    def owner_is_dataclass(self) -> bool:
+        return isinstance(self.component, Dataclass)
+
+    def type_names(self) -> dict[str, str]:
+        """Dataclass ID -> name, for displaying type references."""
+        return {d.id: d.name for d in self.dataclasses}
 
 
 class UnsupportedBehaviorError(Exception):

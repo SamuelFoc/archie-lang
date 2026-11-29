@@ -124,3 +124,34 @@ def test_unknown_project(client):
 )
 def test_unsafe_project_ids_are_rejected(client, project_id):
     assert client.get(f"/projects/{project_id}").status_code == 404
+
+
+def test_language(client):
+    assert client.get("/language").json() == {
+        "primitive_types": ["String", "Integer", "Float", "Boolean", "Void"],
+        "return_only_types": ["Void"],
+        "list_type": "List",
+    }
+
+
+def test_dataclasses_through_the_api(client):
+    created = client.post("/projects", json={"name": "Values"}).json()
+    project = created["project"]
+    assert project["dataclasses"] == []
+    project["dataclasses"] = [
+        {
+            "id": "money",
+            "name": "Money",
+            "fields": [{"name": "cents", "type": "Integer"}],
+        }
+    ]
+
+    saved = client.put(f"/projects/{created['id']}", json=project)
+
+    assert saved.status_code == 200
+    reopened = client.get(f"/projects/{created['id']}").json()["project"]
+    assert reopened["dataclasses"][0]["fields"] == [
+        {"name": "cents", "type": "Integer", "description": ""}
+    ]
+    project["dataclasses"][0]["fields"][0]["type"] = "Map[String]"
+    assert client.put(f"/projects/{created['id']}", json=project).status_code == 422

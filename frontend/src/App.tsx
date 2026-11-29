@@ -8,10 +8,12 @@ import { applyTheme, initialTheme } from "./theme";
 import type { BuildStatus } from "./BuildPanel";
 import { BuildPanel } from "./BuildPanel";
 import { ComponentEditor } from "./ComponentEditor";
+import { DataclassEditor } from "./DataclassEditor";
 import { DependencyGraph } from "./DependencyGraph";
 import type {
   Build,
   Component,
+  Dataclass,
   Graph,
   Project,
   ProjectSummary,
@@ -61,6 +63,7 @@ export default function App() {
   const [trail, setTrail] = useState<string[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [newComponent, setNewComponent] = useState("");
+  const [newDataclass, setNewDataclass] = useState("");
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -106,7 +109,10 @@ export default function App() {
     setDraft(project);
     setSavedJson(JSON.stringify(project));
     setTrail((current) => {
-      const kept = current.filter((cid) => project.components.some((c) => c.id === cid));
+      const exists = (cid: string) =>
+        project.components.some((c) => c.id === cid) ||
+        project.dataclasses.some((d) => d.id === cid);
+      const kept = current.filter(exists);
       return kept.length > 0 ? kept : [project.root_component];
     });
     window.location.hash = id;
@@ -262,7 +268,16 @@ export default function App() {
 
   const selectedId = trail[trail.length - 1] ?? null;
   const selected = draft?.components.find((c) => c.id === selectedId) ?? null;
-  const nameOf = (id: string) => draft?.components.find((c) => c.id === id)?.name ?? id;
+  const selectedDataclass = draft?.dataclasses.find((d) => d.id === selectedId) ?? null;
+  const nameOf = (id: string) =>
+    draft?.components.find((c) => c.id === id)?.name ??
+    draft?.dataclasses.find((d) => d.id === id)?.name ??
+    id;
+  // Components and dataclasses share one ID namespace.
+  const takenIds = () => [
+    ...(draft?.components ?? []).map((c) => c.id),
+    ...(draft?.dataclasses ?? []).map((d) => d.id),
+  ];
 
   const navigateTo = (id: string) =>
     setTrail((current) => {
@@ -274,7 +289,7 @@ export default function App() {
     event.preventDefault();
     const name = newComponent.trim();
     if (!draft || !name) return;
-    const id = suggestId(name, draft.components.map((c) => c.id));
+    const id = suggestId(name, takenIds());
     setDraft({
       ...draft,
       components: [
@@ -284,6 +299,39 @@ export default function App() {
     });
     setNewComponent("");
     setTrail([id]);
+  };
+
+  const addDataclass = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = newDataclass.trim();
+    if (!draft || !name) return;
+    const id = suggestId(name, takenIds());
+    setDraft({
+      ...draft,
+      dataclasses: [
+        ...draft.dataclasses,
+        { id, name, description: "", fields: [], constructors: [], methods: [] },
+      ],
+    });
+    setNewDataclass("");
+    setTrail([id]);
+  };
+
+  const updateDataclass = (updated: Dataclass) => {
+    if (!draft) return;
+    setDraft({
+      ...draft,
+      dataclasses: draft.dataclasses.map((d) => (d.id === updated.id ? updated : d)),
+    });
+  };
+
+  const deleteDataclass = (dataclass: Dataclass) => {
+    if (!draft) return;
+    if (!window.confirm(`Delete dataclass ${dataclass.name}? Types that use it become invalid.`)) {
+      return;
+    }
+    setDraft({ ...draft, dataclasses: draft.dataclasses.filter((d) => d.id !== dataclass.id) });
+    setTrail([draft.root_component]);
   };
 
   const deleteComponent = (component: Component) => {
@@ -464,9 +512,46 @@ export default function App() {
               </button>
             </form>
           )}
+          {draft && (
+            <>
+              <h3 className="sidebar-heading">Dataclasses</h3>
+              <ul>
+                {draft.dataclasses.map((d) => (
+                  <li key={d.id}>
+                    <button
+                      type="button"
+                      className={d.id === selectedId ? "selected" : ""}
+                      onClick={() => setTrail([d.id])}
+                    >
+                      {d.name || <em>(unnamed)</em>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <form className="new-component" onSubmit={addDataclass}>
+                <input
+                  aria-label="Add dataclass"
+                  placeholder="NewDataclass"
+                  value={newDataclass}
+                  onChange={(e) => setNewDataclass(e.target.value)}
+                />
+                <button type="submit" disabled={!newDataclass.trim()}>
+                  + Add
+                </button>
+              </form>
+            </>
+          )}
         </aside>
         <main className="main">
-          {selected && draft ? (
+          {selectedDataclass && draft ? (
+            <DataclassEditor
+              key={selectedDataclass.id}
+              dataclass={selectedDataclass}
+              dataclasses={draft.dataclasses}
+              onChange={updateDataclass}
+              onDelete={() => deleteDataclass(selectedDataclass)}
+            />
+          ) : selected && draft ? (
             <>
               <nav className="breadcrumbs" aria-label="Breadcrumbs">
                 {trail.map((id, i) => (
@@ -486,6 +571,7 @@ export default function App() {
                 key={selected.id}
                 component={selected}
                 components={draft.components}
+                dataclasses={draft.dataclasses}
                 isRoot={selected.id === draft.root_component}
                 onChange={updateComponent}
                 onDelete={() => deleteComponent(selected)}

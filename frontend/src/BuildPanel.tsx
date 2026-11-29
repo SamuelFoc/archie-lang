@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import type { Build, Diagnostic, Parameter, RunResult } from "./api/types";
+import type { Build, DataclassShape, Diagnostic, Parameter, RunResult } from "./api/types";
+import { displayType } from "./typeOptions";
 import type { ConsoleState, MethodProgress } from "./buildConsole";
 import { emptyConsole } from "./buildConsole";
 
@@ -12,16 +13,48 @@ export type BuildStatus =
 
 type InputValue = string | boolean;
 
-function initialInputs(parameters: Parameter[]): Record<string, InputValue> {
+const SCALARS = ["String", "Integer", "Float", "Boolean"];
+
+/** Dataclass and List parameters are edited as JSON. */
+const isStructured = (type: string) => !SCALARS.includes(type);
+
+/** An example JSON value of a type, used to pre-fill structured inputs. */
+function template(type: string, shapes: DataclassShape[], depth = 0): unknown {
+  const list = /^List\[(.+)\]$/.exec(type);
+  if (list?.[1]) return depth > 4 ? [] : [template(list[1], shapes, depth + 1)];
+  if (type === "Integer") return 0;
+  if (type === "Float") return 0.0;
+  if (type === "Boolean") return false;
+  if (type === "String") return "";
+  const shape = shapes.find((d) => d.id === type);
+  if (!shape || depth > 4) return {};
+  return Object.fromEntries(shape.fields.map((f) => [f.name, template(f.type, shapes, depth + 1)]));
+}
+
+function initialInputs(parameters: Parameter[], shapes: DataclassShape[]): Record<string, InputValue> {
   return Object.fromEntries(
-    parameters.map((p) => [p.name, p.type === "Boolean" ? false : ""]),
+    parameters.map((p) => [
+      p.name,
+      p.type === "Boolean"
+        ? false
+        : isStructured(p.type)
+          ? JSON.stringify(template(p.type, shapes), null, 2)
+          : "",
+    ]),
   );
 }
 
-// Form text → JSON value. Numbers that do not parse are sent as text so the
-// backend (which owns type checking) reports the problem.
+// Form text → JSON value. Values that do not parse (numbers, JSON) are sent
+// as text so the backend, which owns type checking, reports the problem.
 function toArgument(parameter: Parameter, value: InputValue): unknown {
   if (typeof value === "boolean") return value;
+  if (isStructured(parameter.type)) {
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      return value;
+    }
+  }
   if (parameter.type === "Integer" || parameter.type === "Float") {
     const trimmed = value.trim();
     const number = Number(trimmed);
@@ -143,12 +176,13 @@ export function BuildPanel({
   onRun,
 }: BuildPanelProps) {
   const manifest = build?.manifest ?? null;
+  const show = (type: string) => displayType(type, manifest?.dataclasses ?? []);
   const parameters = manifest?.entry_parameters ?? [];
   const [inputs, setInputs] = useState<Record<string, InputValue>>({});
   const [file, setFile] = useState<string | null>(null);
 
   useEffect(() => {
-    setInputs(initialInputs(manifest?.entry_parameters ?? []));
+    setInputs(initialInputs(manifest?.entry_parameters ?? [], manifest?.dataclasses ?? []));
     setFile(
       manifest?.files.find((f) => f !== "archie_main.py" && !f.endsWith("__init__.py")) ?? null,
     );
@@ -175,15 +209,24 @@ export function BuildPanel({
             <h3>Run</h3>
             <p className="muted">
               {manifest.entry_method}(
-              {parameters.map((p) => `${p.name}: ${p.type}`).join(", ")}) →{" "}
-              {manifest.entry_returns} · build <code>{manifest.id.slice(0, 8)}</code>
+              {parameters.map((p) => `${p.name}: ${show(p.type)}`).join(", ")}) →{" "}
+              {show(manifest.entry_returns)} · build <code>{manifest.id.slice(0, 8)}</code>
             </p>
             {parameters.map((p) => (
               <label key={p.name} className="field">
                 <span>
-                  {p.name}: {p.type}
+                  {p.name}: {show(p.type)}
                 </span>
-                {p.type === "Boolean" ? (
+                {isStructured(p.type) ? (
+                  <textarea
+                    aria-label={`Argument ${p.name}`}
+                    className="json-input"
+                    spellCheck={false}
+                    rows={Math.min(12, String(inputs[p.name] ?? "").split("\n").length)}
+                    value={String(inputs[p.name] ?? "")}
+                    onChange={(e) => setInputs({ ...inputs, [p.name]: e.target.value })}
+                  />
+                ) : p.type === "Boolean" ? (
                   <input
                     type="checkbox"
                     aria-label={`Argument ${p.name}`}
@@ -243,7 +286,7 @@ function RunResultView({ result }: { result: RunResult }) {
           <pre className="code">
             {typeof result.value === "string"
               ? result.value
-              : JSON.stringify(result.value)}
+              : JSON.stringify(result.value, null, 2)}
           </pre>
         </>
       ) : (

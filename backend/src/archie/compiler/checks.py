@@ -10,10 +10,12 @@ import ast
 from archie.compiler.provider import Implementation
 from archie.compiler.provider import ImplementationRequest
 from archie.core.models import ArchieType
+from archie.core.types import display
 
 ALLOWED_IMPORTS = (
     "bisect",
     "collections",
+    "dataclasses",
     "datetime",
     "decimal",
     "fractions",
@@ -69,7 +71,8 @@ def check_implementation(
                 f"{', '.join(ALLOWED_IMPORTS)}."
             )
 
-    params = ", ".join(["self", *(p.name for p in method.parameters)])
+    receiver = "cls" if request.constructor else "self"
+    params = ", ".join([receiver, *(p.name for p in method.parameters)])
     source = f"def __archie_method({params}):\n" + "".join(
         f"    {line}\n" for line in (impl.body.strip("\n") or "pass").splitlines()
     )
@@ -79,7 +82,11 @@ def check_implementation(
         line = (exc.lineno or 1) - 1
         return problems + [f"Syntax error on body line {line}: {exc.msg}."]
 
-    own_methods = {m.name for m in request.component.methods}
+    owner = request.component
+    own_methods = {m.name for m in owner.methods}
+    # Dataclass methods may read their fields and call constructors.
+    own_methods |= {f.name for f in getattr(owner, "fields", [])}
+    own_methods |= {c.name for c in getattr(owner, "constructors", [])}
     deps = {d.alias: {m.name for m in d.methods} for d in request.dependencies}
     returns_value = False
 
@@ -112,8 +119,12 @@ def check_implementation(
             if _is_self(node.value):
                 if isinstance(node.ctx, ast.Store | ast.Del):
                     problems.append(
-                        f"Assigning self.{node.attr} is not allowed: components "
-                        "have no persistent state."
+                        f"Assigning self.{node.attr} is not allowed: "
+                        + (
+                            "dataclasses are immutable; return a new value."
+                            if request.owner_is_dataclass
+                            else "components have no persistent state."
+                        )
                     )
                 elif node.attr not in own_methods and node.attr not in deps:
                     problems.append(
@@ -131,6 +142,7 @@ def check_implementation(
                 )
 
     if method.returns != ArchieType.VOID and not returns_value:
-        problems.append(f"The body must return a {method.returns.value} value.")
+        shown = display(method.returns, request.type_names())
+        problems.append(f"The body must return a {shown} value.")
     # Deduplicate, keep order.
     return list(dict.fromkeys(problems))

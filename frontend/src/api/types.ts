@@ -6,11 +6,16 @@ import type { components } from "./schema";
 
 type Schemas = components["schemas"];
 
+/** A built-in type. Type references in general are strings (see typeOptions). */
 export type ArchieType = Schemas["ArchieType"];
+/** A type reference: built-in type, dataclass ID or List[...]. */
+export type TypeRef = string;
 export type Parameter = Schemas["Parameter"];
 export type Method = Schemas["Method-Output"];
 export type Dependency = Schemas["Dependency"];
 export type Component = Schemas["Component-Output"];
+export type Dataclass = Schemas["Dataclass-Output"];
+export type DataclassField = Schemas["DataclassField-Output"];
 export type Project = Schemas["Project-Output"];
 export type ProjectInput = Schemas["Project-Input"];
 export type ProjectSummary = Schemas["ProjectSummaryOut"];
@@ -32,3 +37,5 @@ export type Job = Schemas["JobOut"];
 export type JobEvent = Schemas["JobEventOut"];
 export type Graph = Schemas["GraphOut"];
 export type GraphComponent = Schemas["GraphComponentOut"];
+export type DataclassShape = Schemas["DataclassShape"];
+export type Language = Schemas["LanguageOut"];

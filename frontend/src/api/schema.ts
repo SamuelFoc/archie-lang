@@ -75,6 +75,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Language */
+        get: operations["get_language_language_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -233,11 +250,17 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Dataclasses
+             * @default []
+             */
+            dataclasses: components["schemas"]["DataclassShape"][];
             /** Entry Method */
             entry_method: string;
             /** Entry Parameters */
             entry_parameters: components["schemas"]["Parameter"][];
-            entry_returns: components["schemas"]["ArchieType"];
+            /** Entry Returns */
+            entry_returns: string;
             /** Files */
             files: string[];
             /** Id */
@@ -304,6 +327,89 @@ export interface components {
         };
         /** CreateProjectIn */
         CreateProjectIn: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * Dataclass
+         * @description An immutable value type with fields, constructors and methods.
+         *
+         *     Constructors create a value from other data (they have no instance);
+         *     methods operate on an instance and return new values instead of changing
+         *     it. Dataclasses cannot depend on components.
+         */
+        "Dataclass-Input": {
+            /** Constructors */
+            constructors?: components["schemas"]["Method-Input"][];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Fields */
+            fields?: components["schemas"]["DataclassField-Input"][];
+            /** Id */
+            id: string;
+            /** Methods */
+            methods?: components["schemas"]["Method-Input"][];
+            /** Name */
+            name: string;
+        };
+        /**
+         * Dataclass
+         * @description An immutable value type with fields, constructors and methods.
+         *
+         *     Constructors create a value from other data (they have no instance);
+         *     methods operate on an instance and return new values instead of changing
+         *     it. Dataclasses cannot depend on components.
+         */
+        "Dataclass-Output": {
+            /** Constructors */
+            constructors: components["schemas"]["Method-Output"][];
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Fields */
+            fields: components["schemas"]["DataclassField-Output"][];
+            /** Id */
+            id: string;
+            /** Methods */
+            methods: components["schemas"]["Method-Output"][];
+            /** Name */
+            name: string;
+        };
+        /** DataclassField */
+        "DataclassField-Input": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
+        /** DataclassField */
+        "DataclassField-Output": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
+        /** DataclassShape */
+        DataclassShape: {
+            /** Fields */
+            fields: components["schemas"]["DataclassField-Output"][];
+            /** Id */
+            id: string;
             /** Name */
             name: string;
         };
@@ -408,6 +514,18 @@ export interface components {
              */
             status: "running" | "succeeded" | "failed";
         };
+        /**
+         * LanguageOut
+         * @description Language facts the IDE needs without duplicating language rules.
+         */
+        LanguageOut: {
+            /** List Type */
+            list_type: string;
+            /** Primitive Types */
+            primitive_types: components["schemas"]["ArchieType"][];
+            /** Return Only Types */
+            return_only_types: components["schemas"]["ArchieType"][];
+        };
         /** Method */
         "Method-Input": {
             /**
@@ -419,7 +537,8 @@ export interface components {
             name: string;
             /** Parameters */
             parameters?: components["schemas"]["Parameter"][];
-            returns: components["schemas"]["ArchieType"];
+            /** Returns */
+            returns: string;
             /** @default public */
             visibility: components["schemas"]["Visibility"];
         };
@@ -434,7 +553,8 @@ export interface components {
             name: string;
             /** Parameters */
             parameters: components["schemas"]["Parameter"][];
-            returns: components["schemas"]["ArchieType"];
+            /** Returns */
+            returns: string;
             /** @default public */
             visibility: components["schemas"]["Visibility"];
         };
@@ -442,7 +562,8 @@ export interface components {
         Parameter: {
             /** Name */
             name: string;
-            type: components["schemas"]["ArchieType"];
+            /** Type */
+            type: string;
         };
         /**
          * Project
@@ -451,6 +572,8 @@ export interface components {
         "Project-Input": {
             /** Components */
             components: components["schemas"]["Component-Input"][];
+            /** Dataclasses */
+            dataclasses?: components["schemas"]["Dataclass-Input"][];
             /** Entry Method */
             entry_method: string;
             /** Name */
@@ -470,6 +593,8 @@ export interface components {
         "Project-Output": {
             /** Components */
             components: components["schemas"]["Component-Output"][];
+            /** Dataclasses */
+            dataclasses: components["schemas"]["Dataclass-Output"][];
             /** Entry Method */
             entry_method: string;
             /** Name */
@@ -711,6 +836,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_language_language_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageOut"];
                 };
             };
         };

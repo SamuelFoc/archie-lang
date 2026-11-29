@@ -4,11 +4,52 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 4 — Real LLM compilation (v0.0.4): implemented; real-provider
-verification pending credentials.** Layers 1–3 are committed (`7f7d495`,
-`b6650e3`, `576e865`).
-Next: Layer 5 (dataclasses). The roadmap was restructured on 2026-11-29 —
-see Roadmap notes. Do not start until the user asks.
+**Layer 5 — Dataclasses (v0.0.5): implemented, awaiting user testing.**
+Layers 1–4 and the class-like editor are committed and pushed (up to
+`d239d5d`). Next: Layer 6 (component state). Do not start until the user asks.
+
+## Layer 5 — done
+
+Backend:
+- `core/types.py` — type references: `String|Integer|Float|Boolean|Void`,
+  dataclass ID, `List[T]`; `parse`, `normalize`, `dataclass_ids`, `display`.
+  `Parameter.type`, `Method.returns`, `DataclassField.type` are `TypeRef`
+  strings (normalized); `ArchieType` remains the built-in enum.
+- `core/models.py` — `Dataclass{id, name, description, fields,
+  constructors, methods}`, `DataclassField{name, type, description}`;
+  `Project.dataclasses` (default empty). Storage: `dataclasses/<id>.json`
+  (directory only when needed).
+- `core/validation.py` — IDs unique across components+dataclasses; names
+  unique incl. built-ins; `unknown_type` (with hint when a component is used
+  as a type); `constructor_return`; `recursive_dataclass` (direct fields);
+  blank descriptions.
+- Compiler: `plan_requests` adds dataclass constructors/methods
+  (`ImplementationRequest.constructor`, `.dataclasses`); checks know
+  `cls`, fields and immutability; `python_target` emits `archie_values.py`,
+  `from archie_values import …` in components, entry point with
+  `PARAMETERS`/`RETURNS` and generic `decode`/`conforms`/`encode`. Prompt
+  version 3 includes all dataclass definitions.
+- Builds: manifest `dataclasses: [DataclassShape{id, name, fields}]`; run
+  arguments are checked recursively (`services/builds._convert`).
+- API: `GET /language` (built-in types, return-only types) so the IDE
+  needs no hard-coded language facts.
+
+Frontend:
+- Sidebar "Dataclasses" list + add; `DataclassEditor`: `dataclass Name`,
+  description, `field name: Type` rows (empty-row pattern), `constructor`
+  rows (return fixed to the dataclass), `method` rows.
+- `Methods` generalized (`kind`, `fixedReturn`, `dataclasses`);
+  `typeOptions` (built-ins, dataclasses, `List[...]`; IDs stored, names
+  shown); `displayType`.
+- Build panel: dataclass/List arguments as JSON with a template from the
+  manifest; structured results pretty-printed.
+
+Verification (2026-11-29): backend 167 pytest tests pass (Docker: Money sum
+"19.99 EUR" + "0.01 EUR" → "20.00 EUR" via a scripted provider; dataclass
+JSON round trip via the Demo provider; dataclass return-type check); ruff
+clean; frontend typecheck, 25 Vitest tests and 7 Playwright tests pass.
+**Not verified: the Layer 5 Money demo with the real OpenAI provider** —
+needs the user's key (Demo cannot implement dataclass behavior).
 
 ## Roadmap notes
 

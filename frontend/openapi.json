@@ -67,6 +67,14 @@
             "title": "Created At",
             "type": "string"
           },
+          "dataclasses": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DataclassShape"
+            },
+            "title": "Dataclasses",
+            "type": "array"
+          },
           "entry_method": {
             "title": "Entry Method",
             "type": "string"
@@ -79,7 +87,8 @@
             "type": "array"
           },
           "entry_returns": {
-            "$ref": "#/components/schemas/ArchieType"
+            "title": "Entry Returns",
+            "type": "string"
           },
           "files": {
             "items": {
@@ -154,6 +163,7 @@
           "entry_method",
           "entry_parameters",
           "entry_returns",
+          "dataclasses",
           "files"
         ],
         "title": "BuildManifest",
@@ -288,6 +298,183 @@
           "name"
         ],
         "title": "CreateProjectIn",
+        "type": "object"
+      },
+      "Dataclass-Input": {
+        "additionalProperties": false,
+        "description": "An immutable value type with fields, constructors and methods.\n\nConstructors create a value from other data (they have no instance);\nmethods operate on an instance and return new values instead of changing\nit. Dataclasses cannot depend on components.",
+        "properties": {
+          "constructors": {
+            "items": {
+              "$ref": "#/components/schemas/Method-Input"
+            },
+            "title": "Constructors",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DataclassField-Input"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/Method-Input"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Dataclass",
+        "type": "object"
+      },
+      "Dataclass-Output": {
+        "additionalProperties": false,
+        "description": "An immutable value type with fields, constructors and methods.\n\nConstructors create a value from other data (they have no instance);\nmethods operate on an instance and return new values instead of changing\nit. Dataclasses cannot depend on components.",
+        "properties": {
+          "constructors": {
+            "items": {
+              "$ref": "#/components/schemas/Method-Output"
+            },
+            "title": "Constructors",
+            "type": "array"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DataclassField-Output"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/Method-Output"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "fields",
+          "constructors",
+          "methods"
+        ],
+        "title": "Dataclass",
+        "type": "object"
+      },
+      "DataclassField-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "DataclassField",
+        "type": "object"
+      },
+      "DataclassField-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "description"
+        ],
+        "title": "DataclassField",
+        "type": "object"
+      },
+      "DataclassShape": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DataclassField-Output"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "fields"
+        ],
+        "title": "DataclassShape",
         "type": "object"
       },
       "Dependency": {
@@ -587,6 +774,36 @@
         "title": "JobOut",
         "type": "object"
       },
+      "LanguageOut": {
+        "description": "Language facts the IDE needs without duplicating language rules.",
+        "properties": {
+          "list_type": {
+            "title": "List Type",
+            "type": "string"
+          },
+          "primitive_types": {
+            "items": {
+              "$ref": "#/components/schemas/ArchieType"
+            },
+            "title": "Primitive Types",
+            "type": "array"
+          },
+          "return_only_types": {
+            "items": {
+              "$ref": "#/components/schemas/ArchieType"
+            },
+            "title": "Return Only Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "primitive_types",
+          "return_only_types",
+          "list_type"
+        ],
+        "title": "LanguageOut",
+        "type": "object"
+      },
       "Method-Input": {
         "additionalProperties": false,
         "properties": {
@@ -608,7 +825,8 @@
             "type": "array"
           },
           "returns": {
-            "$ref": "#/components/schemas/ArchieType"
+            "title": "Returns",
+            "type": "string"
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility",
@@ -643,7 +861,8 @@
             "type": "array"
           },
           "returns": {
-            "$ref": "#/components/schemas/ArchieType"
+            "title": "Returns",
+            "type": "string"
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility",
@@ -669,7 +888,8 @@
             "type": "string"
           },
           "type": {
-            "$ref": "#/components/schemas/ArchieType"
+            "title": "Type",
+            "type": "string"
           }
         },
         "required": [
@@ -688,6 +908,13 @@
               "$ref": "#/components/schemas/Component-Input"
             },
             "title": "Components",
+            "type": "array"
+          },
+          "dataclasses": {
+            "items": {
+              "$ref": "#/components/schemas/Dataclass-Input"
+            },
+            "title": "Dataclasses",
             "type": "array"
           },
           "entry_method": {
@@ -731,6 +958,13 @@
             "title": "Components",
             "type": "array"
           },
+          "dataclasses": {
+            "items": {
+              "$ref": "#/components/schemas/Dataclass-Output"
+            },
+            "title": "Dataclasses",
+            "type": "array"
+          },
           "entry_method": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Entry Method",
@@ -756,7 +990,8 @@
           "name",
           "root_component",
           "entry_method",
-          "components"
+          "components",
+          "dataclasses"
         ],
         "title": "Project",
         "type": "object"
@@ -1016,7 +1251,7 @@
   },
   "info": {
     "title": "Archie",
-    "version": "0.0.4"
+    "version": "0.0.5"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1199,6 +1434,24 @@
           }
         },
         "summary": "Job Events"
+      }
+    },
+    "/language": {
+      "get": {
+        "operationId": "get_language_language_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Language"
       }
     },
     "/projects": {

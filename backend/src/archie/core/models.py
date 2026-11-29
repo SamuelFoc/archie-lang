@@ -40,6 +40,17 @@ ComponentId = Annotated[
 NonBlankText = Annotated[str, StringConstraints(strict=True), AfterValidator(_nonblank)]
 
 
+def _check_type(value: str) -> str:
+    from archie.core.types import normalize
+
+    return normalize(value)
+
+
+# A type reference: a built-in type, a dataclass ID or List[...]. See
+# archie.core.types. Built-in names compare equal to ArchieType members.
+TypeRef = Annotated[str, StringConstraints(strict=True), AfterValidator(_check_type)]
+
+
 class ArchieType(StrEnum):
     STRING = "String"
     INTEGER = "Integer"
@@ -64,7 +75,7 @@ class SourceModel(BaseModel):
 
 class Parameter(SourceModel):
     name: Identifier
-    type: ArchieType
+    type: TypeRef
 
     @model_validator(mode="after")
     def validate_type(self) -> "Parameter":
@@ -82,7 +93,7 @@ class Method(SourceModel):
     name: Identifier
     description: DescriptionText = ""
     parameters: list[Parameter] = Field(default_factory=list, strict=True)
-    returns: ArchieType
+    returns: TypeRef
     visibility: Visibility = Visibility.PUBLIC
 
     @model_validator(mode="after")
@@ -115,6 +126,44 @@ class Component(SourceModel):
         return self
 
 
+class DataclassField(SourceModel):
+    name: Identifier
+    type: TypeRef
+    description: DescriptionText = ""
+
+    @model_validator(mode="after")
+    def validate_type(self) -> "DataclassField":
+        if self.type == ArchieType.VOID:
+            raise ValueError("Void is not a valid field type")
+        return self
+
+
+class Dataclass(SourceModel):
+    """An immutable value type with fields, constructors and methods.
+
+    Constructors create a value from other data (they have no instance);
+    methods operate on an instance and return new values instead of changing
+    it. Dataclasses cannot depend on components.
+    """
+
+    id: ComponentId
+    name: Identifier
+    description: DescriptionText = ""
+    fields: list[DataclassField] = Field(default_factory=list, strict=True)
+    constructors: list[Method] = Field(default_factory=list, strict=True)
+    methods: list[Method] = Field(default_factory=list, strict=True)
+
+    @model_validator(mode="after")
+    def validate_local_names(self) -> "Dataclass":
+        _require_unique(
+            [f.name for f in self.fields]
+            + [c.name for c in self.constructors]
+            + [m.name for m in self.methods],
+            "field, constructor or method name",
+        )
+        return self
+
+
 class ProjectManifest(SourceModel):
     schema_version: Literal[1]
     name: NonBlankText
@@ -134,6 +183,7 @@ class Project(ProjectManifest):
     """Combined in-memory representation of manifest and component files."""
 
     components: list[Component] = Field(strict=True)
+    dataclasses: list[Dataclass] = Field(default_factory=list, strict=True)
 
 
 def _require_unique(names: list[str], label: str) -> None:

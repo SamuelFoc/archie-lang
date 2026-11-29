@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { ArchieType, Method, Parameter } from "./api/types";
-import { ARCHIE_TYPES, PARAMETER_TYPES } from "./api/types";
+import type { Dataclass, Method, Parameter } from "./api/types";
 import { SuggestInput } from "./ComponentPicker";
+import type { SuggestOption } from "./ComponentPicker";
+import { typeOptions } from "./typeOptions";
 
-const typeOptions = (types: readonly ArchieType[]) => types.map((t) => ({ value: t, label: t }));
-const RETURN_OPTIONS = typeOptions(ARCHIE_TYPES);
-const PARAMETER_OPTIONS = typeOptions(PARAMETER_TYPES);
+export type MethodKind = "method" | "constructor";
+
+const KIND = {
+  method: { title: "Method", placeholder: "newMethod" },
+  constructor: { title: "Constructor", placeholder: "fromText" },
+} as const;
 
 function replaceAt<T>(items: T[], index: number, item: T): T[] {
   return items.map((existing, i) => (i === index ? item : existing));
@@ -53,7 +57,7 @@ interface DraftInputProps {
  * The trailing empty entry of a list. Typing a name and pressing Enter (or
  * leaving the field) turns it into a real entry; an empty draft is ignored.
  */
-function DraftInput({ label, placeholder, className = "", inputRef, onCommit }: DraftInputProps) {
+export function DraftInput({ label, placeholder, className = "", inputRef, onCommit }: DraftInputProps) {
   const [text, setText] = useState("");
   const commit = () => {
     const name = text.trim();
@@ -86,15 +90,38 @@ function DraftInput({ label, placeholder, className = "", inputRef, onCommit }: 
 interface MethodsProps {
   methods: Method[];
   onChange: (methods: Method[]) => void;
+  /** The project's dataclasses, offered in type pickers. */
+  dataclasses?: Dataclass[];
+  kind?: MethodKind;
+  /** Constructors always return their dataclass: shown, not editable. */
+  fixedReturn?: SuggestOption;
+  /** Who may call private members, for the visibility tooltip. */
+  owner?: "component" | "dataclass";
 }
 
-export function Methods({ methods, onChange }: MethodsProps) {
+export function Methods({
+  methods,
+  onChange,
+  dataclasses = [],
+  kind = "method",
+  fixedReturn,
+  owner = "component",
+}: MethodsProps) {
   const sectionRef = useRef<HTMLElement>(null);
+  const k = KIND[kind];
+  const parameterOptions = typeOptions(dataclasses, { allowVoid: false });
+  const returnOptions = typeOptions(dataclasses, { allowVoid: true });
 
   const addMethod = (name: string) => {
     onChange([
       ...methods,
-      { name, description: "", parameters: [], returns: "Void", visibility: "public" },
+      {
+        name,
+        description: "",
+        parameters: [],
+        returns: fixedReturn?.value ?? "Void",
+        visibility: "public",
+      },
     ]);
     // Continue with the new method's parameters.
     focusLater(
@@ -104,20 +131,30 @@ export function Methods({ methods, onChange }: MethodsProps) {
   };
 
   return (
-    <section className="class-section methods" aria-label="Methods" ref={sectionRef}>
+    <section className="class-section methods" aria-label={`${k.title}s`} ref={sectionRef}>
       {methods.map((method, index) => (
         <MethodEditor
           key={index}
           index={index}
+          kind={kind}
+          owner={owner}
           method={method}
+          parameterOptions={parameterOptions}
+          returnOptions={returnOptions}
+          fixedReturn={fixedReturn}
           onChange={(m) => onChange(replaceAt(methods, index, m))}
           onDelete={() => onChange(removeAt(methods, index))}
         />
       ))}
       <div className="method draft">
         <div className="signature-line">
-          <span className="decl-keyword">method</span>
-          <DraftInput label="New method name" placeholder="newMethod" className="method-name" onCommit={addMethod} />
+          <span className="decl-keyword">{kind}</span>
+          <DraftInput
+            label={`New ${kind} name`}
+            placeholder={k.placeholder}
+            className="method-name"
+            onCommit={addMethod}
+          />
           <span className="punct">()</span>
         </div>
       </div>
@@ -127,12 +164,28 @@ export function Methods({ methods, onChange }: MethodsProps) {
 
 interface MethodEditorProps {
   index: number;
+  kind: MethodKind;
+  owner: "component" | "dataclass";
   method: Method;
+  parameterOptions: SuggestOption[];
+  returnOptions: SuggestOption[];
+  fixedReturn: SuggestOption | undefined;
   onChange: (method: Method) => void;
   onDelete: () => void;
 }
 
-function MethodEditor({ index, method, onChange, onDelete }: MethodEditorProps) {
+function MethodEditor({
+  index,
+  kind,
+  owner,
+  method,
+  parameterOptions,
+  returnOptions,
+  fixedReturn,
+  onChange,
+  onDelete,
+}: MethodEditorProps) {
+  const title = KIND[kind].title;
   const rowRef = useRef<HTMLElement>(null);
   const setParameters = (parameters: Parameter[]) => onChange({ ...method, parameters });
   const isPrivate = method.visibility === "private";
@@ -147,24 +200,25 @@ function MethodEditor({ index, method, onChange, onDelete }: MethodEditorProps) 
   };
 
   return (
-    <article className="method" aria-label={`Method ${method.name}`} data-method={index} ref={rowRef}>
+    <article className="method" aria-label={`${title} ${method.name}`} data-method={index} ref={rowRef}>
       <div className="signature-line">
         <button
           type="button"
           className={`decl-keyword visibility ${isPrivate ? "private" : "public"}`}
-          aria-label={isPrivate ? "Make method public" : "Make method private"}
+          aria-label={isPrivate ? `Make ${kind} public` : `Make ${kind} private`}
           aria-pressed={isPrivate}
           title={
             isPrivate
-              ? "Private: only this component's methods can call it. Click to make public."
-              : "Public: other components can call it. Click to make private."
+              ? `Private: only this ${owner}'s own code can call it. Click to make public.`
+              : "Public: other code can call it. Click to make private."
           }
           onClick={() => onChange({ ...method, visibility: isPrivate ? "public" : "private" })}
         >
-          {isPrivate && <span className="modifier">private </span>}method
+          {isPrivate && <span className="modifier">private </span>}
+          {kind}
         </button>
         <input
-          aria-label="Method name"
+          aria-label={`${title} name`}
           className="code-input method-name"
           value={method.name}
           style={{ width: `${Math.max(method.name.length, 1) + 0.3}ch` }}
@@ -195,10 +249,8 @@ function MethodEditor({ index, method, onChange, onDelete }: MethodEditorProps) 
               className="type"
               minSize={1}
               value={parameter.type}
-              options={PARAMETER_OPTIONS}
-              onChange={(type) =>
-                setParameters(replaceAt(method.parameters, i, { ...parameter, type: type as ArchieType }))
-              }
+              options={parameterOptions}
+              onChange={(type) => setParameters(replaceAt(method.parameters, i, { ...parameter, type }))}
             />
           </span>
         ))}
@@ -213,30 +265,36 @@ function MethodEditor({ index, method, onChange, onDelete }: MethodEditorProps) 
         </span>
         <span className="punct">)</span>
         <span className="punct arrow">→</span>
-        <SuggestInput
-          label="Return type"
-          className="type"
-          minSize={1}
-          value={method.returns}
-          options={RETURN_OPTIONS}
-          onChange={(returns) => onChange({ ...method, returns: returns as ArchieType })}
-        />
+        {fixedReturn ? (
+          <span className="type fixed-type" title={`A constructor returns ${fixedReturn.label}`}>
+            {fixedReturn.label}
+          </span>
+        ) : (
+          <SuggestInput
+            label="Return type"
+            className="type"
+            minSize={1}
+            value={method.returns}
+            options={returnOptions}
+            onChange={(returns) => onChange({ ...method, returns })}
+          />
+        )}
         <span className="spacer" />
         <button
           type="button"
           className="icon danger"
-          aria-label="Delete method"
-          title="Delete method"
+          aria-label={`Delete ${kind}`}
+          title={`Delete ${kind}`}
           onClick={onDelete}
         >
           ✕
         </button>
       </div>
       <AutoTextarea
-        aria-label="Method description"
+        aria-label={`${title} description`}
         className="spec"
         value={method.description}
-        placeholder="Describe what this method does…"
+        placeholder={`Describe what this ${kind} does…`}
         onChange={(e) => onChange({ ...method, description: e.target.value })}
       />
     </article>

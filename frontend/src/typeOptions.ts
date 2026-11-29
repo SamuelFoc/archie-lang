@@ -1,0 +1,30 @@
+import type { SuggestOption } from "./ComponentPicker";
+import type { Dataclass, DataclassShape } from "./api/types";
+import { ARCHIE_TYPES } from "./api/types";
+
+type Named = Pick<Dataclass | DataclassShape, "id" | "name">;
+
+/** Human-readable form of a type reference: dataclass IDs become names. */
+export function displayType(ref: string, dataclasses: Named[]): string {
+  const names = new Map(dataclasses.map((d) => [d.id, d.name]));
+  return ref.replace(/[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*/g, (id) => names.get(id) ?? id);
+}
+
+/**
+ * Suggestions for type pickers: built-in types, the project's dataclasses
+ * and List[...] of each. The stored value is the type reference (dataclasses
+ * by ID); the label shows names. Validation stays in the backend.
+ */
+export function typeOptions(
+  dataclasses: Named[],
+  { allowVoid }: { allowVoid: boolean },
+): SuggestOption[] {
+  const scalars = [
+    ...ARCHIE_TYPES.filter((t) => allowVoid || t !== "Void").map((t) => ({ value: t, label: t })),
+    ...dataclasses.map((d) => ({ value: d.id, label: d.name })),
+  ];
+  const lists = scalars
+    .filter((t) => t.value !== "Void")
+    .map((t) => ({ value: `List[${t.value}]`, label: `List[${t.label}]` }));
+  return [...scalars, ...lists];
+}

@@ -25,6 +25,7 @@ const build: Build = {
     ],
     entry_returns: "String",
     files: ["application.py", "archie_main.py"],
+    dataclasses: [],
   },
   sources: { "application.py": "class Application: ...", "archie_main.py": "main()" },
 };
@@ -67,6 +68,42 @@ describe("BuildPanel", () => {
     expect(screen.getByLabelText("Generated source")).toHaveTextContent("class Application");
     await user.click(screen.getByRole("tab", { name: "archie_main.py" }));
     expect(screen.getByLabelText("Generated source")).toHaveTextContent("main()");
+  });
+
+  it("edits dataclass and list arguments as JSON with a template", async () => {
+    const user = userEvent.setup();
+    const onRun = vi.fn();
+    const structured: Build = {
+      ...build,
+      manifest: {
+        ...build.manifest,
+        entry_parameters: [{ name: "prices", type: "List[money]" }],
+        entry_returns: "money",
+        dataclasses: [
+          {
+            id: "money",
+            name: "Money",
+            fields: [
+              { name: "cents", type: "Integer", description: "" },
+              { name: "currency", type: "String", description: "" },
+            ],
+          },
+        ],
+      },
+    };
+    render(
+      <BuildPanel status={{ kind: "idle" }} build={structured} runResult={null}
+        running={false} onRun={onRun} />,
+    );
+
+    expect(screen.getByText("prices: List[Money]")).toBeInTheDocument();
+    const input = screen.getByLabelText("Argument prices");
+    expect(JSON.parse((input as HTMLTextAreaElement).value)).toEqual([{ cents: 0, currency: "" }]);
+    await user.clear(input);
+    await user.click(input);
+    await user.paste('[{"cents": 5, "currency": "EUR"}]');
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(onRun).toHaveBeenCalledWith({ prices: [{ cents: 5, currency: "EUR" }] });
   });
 
   it("shows diagnostics and run results", () => {

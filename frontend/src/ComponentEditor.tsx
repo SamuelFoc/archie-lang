@@ -1,10 +1,11 @@
-import type { Component } from "./api/types";
+import type { Component, Dataclass } from "./api/types";
 import { Dependencies } from "./Dependencies";
 import { AutoTextarea, Methods } from "./Methods";
 
 interface ComponentEditorProps {
   component: Component;
   components: Component[];
+  dataclasses: Dataclass[];
   isRoot: boolean;
   onChange: (component: Component) => void;
   onDelete: () => void;
@@ -14,6 +15,7 @@ interface ComponentEditorProps {
 export function ComponentEditor({
   component,
   components,
+  dataclasses,
   isRoot,
   onChange,
   onDelete,
@@ -62,7 +64,11 @@ export function ComponentEditor({
         onNavigate={onNavigate}
       />
 
-      <Methods methods={component.methods} onChange={(methods) => onChange({ ...component, methods })} />
+      <Methods
+        methods={component.methods}
+        dataclasses={dataclasses}
+        onChange={(methods) => onChange({ ...component, methods })}
+      />
 
     </article>
   );

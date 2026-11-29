@@ -36,6 +36,7 @@ function fakeBackend() {
         name,
         root_component: "application",
         entry_method: "run",
+        dataclasses: [],
         components: [
           { id: "application", name: "Application", description: "", dependencies: [], methods: [] },
         ],
@@ -154,6 +155,7 @@ describe("Archie IDE", () => {
       name: "Saved",
       root_component: "application",
       entry_method: "run",
+      dataclasses: [],
       components: [
         {
           id: "application",

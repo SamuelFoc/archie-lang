@@ -22,6 +22,7 @@ from archie.compiler.provider import ImplementationProvider
 from archie.core.diagnostics import Diagnostic
 from archie.core.diagnostics import has_errors
 from archie.core.graph import DependencyGraph
+from archie.core.models import ArchieType
 from archie.core.models import Project
 from archie.core.workspace import InvalidProjectIdError
 from archie.core.workspace import ProjectNotFoundError
@@ -90,6 +91,15 @@ class RunIn(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
+class LanguageOut(ApiModel):
+    """Language facts the IDE needs without duplicating language rules."""
+
+    primitive_types: list[ArchieType]
+    # Allowed as return type only.
+    return_only_types: list[ArchieType]
+    list_type: str
+
+
 class ProviderOut(ApiModel):
     name: str
     label: str
@@ -152,7 +162,7 @@ def create_app(
             image=settings.runtime_image, timeout_seconds=settings.run_timeout
         )
 
-    app = FastAPI(title="Archie", version="0.0.4")
+    app = FastAPI(title="Archie", version="0.0.5")
 
     def load(project_id: str) -> Project:
         try:
@@ -217,6 +227,14 @@ def create_app(
             status=job.status,
             events=[JobEventOut(**e) for e in job.events],
             result=job.result,
+        )
+
+    @app.get("/language")
+    def get_language() -> LanguageOut:
+        return LanguageOut(
+            primitive_types=list(ArchieType),
+            return_only_types=[ArchieType.VOID],
+            list_type="List",
         )
 
     @app.get("/providers")

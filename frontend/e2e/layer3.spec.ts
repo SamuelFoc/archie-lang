@@ -18,7 +18,7 @@ test("compose Application and Greeter, navigate, and reject cycles", async ({ pa
 
   // Greeter
   await page.getByLabel("Add component").fill("Greeter");
-  await page.getByRole("button", { name: "+ Add", exact: true }).click();
+  await page.getByLabel("Add component").press("Enter");
   await expect(page.getByLabel("Component name")).toHaveValue("Greeter");
   await page.getByLabel("Component responsibility").fill("Produce friendly greetings.");
   await fillMethod(page, "greet", "String", "Return a friendly greeting using the supplied name.");
