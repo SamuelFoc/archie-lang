@@ -4,6 +4,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import { CompositionEditor } from "./CompositionEditor";
+import { startAdding } from "./testUtils";
 import type { Composition, Project } from "./api/types";
 
 const base: Project = {
@@ -41,6 +42,7 @@ describe("CompositionEditor", () => {
     let latest: Composition = base.composition;
     render(<Harness onComposition={(c) => (latest = c)} />);
 
+    await startAdding(user, "instance");
     await user.type(screen.getByLabelText("New instance name"), "summerSale{Enter}");
     expect(latest.instances).toEqual([
       { id: "summer-sale", name: "summerSale", component: "percent-discount", settings: {} },
@@ -53,6 +55,7 @@ describe("CompositionEditor", () => {
     expect(latest.instances[0]?.settings).toEqual({}); // Empty keeps the default.
     await user.type(percent, "20");
 
+    await startAdding(user, "bind");
     await user.type(screen.getByRole("combobox", { name: "New binding" }), "DiscountPolicy");
     await user.keyboard("{Enter}");
     expect(latest.bindings).toEqual([{ type: "discount-policy", target: "percent-discount", targets: null }]);
@@ -69,6 +72,7 @@ describe("CompositionEditor", () => {
     let latest: Composition = base.composition;
     render(<Harness onComposition={(c) => (latest = c)} />);
 
+    await startAdding(user, "bind");
     await user.type(screen.getByRole("combobox", { name: "New binding" }), "Map{Enter}");
     expect(latest.bindings).toEqual([{ type: "Map[String, discount-policy]", target: null, targets: {} }]);
 

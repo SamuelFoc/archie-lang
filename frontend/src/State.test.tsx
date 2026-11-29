@@ -4,6 +4,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import { ComponentEditor } from "./ComponentEditor";
+import { startAdding } from "./testUtils";
 import type { Component } from "./api/types";
 
 function Harness({ initial, onState }: { initial: Component; onState: (c: Component) => void }) {
@@ -47,6 +48,7 @@ describe("component state", () => {
     let latest = counter;
     render(<Harness initial={counter} onState={(c) => (latest = c)} />);
 
+    await startAdding(user, "state");
     await user.type(screen.getByLabelText("New state name"), "count{Enter}");
     expect(latest.state).toEqual([{ name: "count", type: "Integer", initial: "0", description: "" }]);
     await waitFor(() => expect(screen.getByRole("combobox", { name: "State type" })).toHaveFocus());

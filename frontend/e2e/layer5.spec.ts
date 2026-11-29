@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addMethod, createInTree, openGenerated, pick } from "./helpers";
+import { addMethod, createInTree, openGenerated, pick, startAdding } from "./helpers";
 
 // Layer 5: dataclasses. The Demo provider cannot implement dataclass
 // behavior, so this builds a program that returns its (structured) input,
@@ -16,13 +16,16 @@ test("define a dataclass and pass lists of it through a program", async ({ page 
   await createInTree(page, "dataclass", "Money");
   await expect(page.getByLabel("Dataclass name")).toHaveValue("Money");
   await page.getByLabel("Dataclass description").fill("An amount of money.");
+  await startAdding(page, "field");
   await page.getByLabel("New field name").fill("cents");
   await page.getByLabel("New field name").press("Enter");
   await pick(page, "Field type", "Integer");
+  await startAdding(page, "field");
   await page.getByLabel("New field name").fill("currency");
   await page.getByLabel("New field name").press("Enter");
 
   // A factory always returns its dataclass.
+  await startAdding(page, "factory");
   await page.getByLabel("New factory name").fill("parse");
   await page.getByLabel("New factory name").press("Enter");
   await expect(page.getByRole("article", { name: "Factory parse" })).toContainText("→Money");

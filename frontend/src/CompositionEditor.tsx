@@ -1,3 +1,6 @@
+import { useState } from "react";
+
+import { AddLine, draftBlur } from "./AddLine";
 import type { Binding, Composition, Instance, Project } from "./api/types";
 import { SuggestInput } from "./ComponentPicker";
 import type { SuggestOption } from "./ComponentPicker";
@@ -19,6 +22,8 @@ const MAP = /^Map\[String, ?(.+)\]$/;
  */
 export function CompositionEditor({ project, takenIds, onChange, onNavigate }: CompositionEditorProps) {
   const composition = project.composition;
+  const [adding, setAdding] = useState<string | null>(null);
+  const end = () => setAdding(null);
   const components = new Map(project.components.map((c) => [c.id, c]));
   const interfaces = new Map(project.interfaces.map((i) => [i.id, i]));
   const setInstances = (instances: Instance[]) => onChange({ ...composition, instances });
@@ -46,6 +51,7 @@ export function CompositionEditor({ project, takenIds, onChange, onNavigate }: C
   const bound = new Set(composition.bindings.map((b) => b.type));
 
   const addInstance = (name: string) => {
+    end();
     const first = project.components[0];
     if (!first) return;
     setInstances([
@@ -55,6 +61,7 @@ export function CompositionEditor({ project, takenIds, onChange, onNavigate }: C
   };
 
   const addBinding = (type: string) => {
+    end();
     const isMap = MAP.test(type);
     const target = implementers(interfaceOf(type))[0]?.value ?? "";
     setBindings([
@@ -138,10 +145,16 @@ export function CompositionEditor({ project, takenIds, onChange, onNavigate }: C
             </div>
           );
         })}
-        {project.components.length > 0 && (
-          <div className="decl draft">
+        {adding === "instance" && project.components.length > 0 && (
+          <div className="decl draft" onBlur={draftBlur(end)}>
             <span className="decl-keyword">instance</span>
-            <DraftInput label="New instance name" placeholder="name" className="var-name" onCommit={addInstance} />
+            <DraftInput
+              label="New instance name"
+              placeholder="name"
+              className="var-name"
+              autoFocus
+              onCommit={addInstance}
+            />
           </div>
         )}
       </section>
@@ -202,8 +215,8 @@ export function CompositionEditor({ project, takenIds, onChange, onNavigate }: C
             </div>
           );
         })}
-        {typeOptions.some((o) => !bound.has(o.value)) && (
-          <div className="decl draft">
+        {adding === "bind" && typeOptions.some((o) => !bound.has(o.value)) && (
+          <div className="decl draft" onBlur={draftBlur(end)}>
             <span className="decl-keyword">bind</span>
             <SuggestInput
               label="New binding"
@@ -216,10 +229,20 @@ export function CompositionEditor({ project, takenIds, onChange, onNavigate }: C
             />
           </div>
         )}
-        {project.interfaces.length === 0 && (
+        {adding === "bind" && project.interfaces.length === 0 && (
           <p className="muted decl-hint">Create an interface to bind implementations to it.</p>
         )}
       </section>
+
+      {adding === null && (
+        <AddLine
+          options={[
+            { keyword: "instance", hint: "a separately configured component" },
+            { keyword: "bind", hint: "which implementation fills an interface" },
+          ]}
+          onPick={setAdding}
+        />
+      )}
     </article>
   );
 }

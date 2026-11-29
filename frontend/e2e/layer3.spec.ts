@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addMethod, createInTree, openGenerated } from "./helpers";
+import { addMethod, createInTree, openGenerated, startAdding } from "./helpers";
 import type { Page } from "@playwright/test";
 
 // Layer 3 demonstration: Application → Greeter composition, navigation, and a
@@ -25,6 +25,7 @@ test("compose Application and Greeter, navigate, and reject cycles", async ({ pa
   // Application depends on Greeter
   await page.getByRole("complementary").getByRole("button", { name: /^Application/ }).click();
   await page.getByLabel("Component responsibility").fill("Provide the entry point.");
+  await startAdding(page, "requires");
   await page.getByRole("combobox", { name: "New dependency component" }).fill("Gree");
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Dependency alias")).toHaveValue("greeter");
@@ -56,6 +57,7 @@ test("compose Application and Greeter, navigate, and reject cycles", async ({ pa
   await expect(greeterGraph).toContainText("greeter");
 
   // Create a cycle: Greeter depends on Application.
+  await startAdding(page, "requires");
   await page.getByRole("combobox", { name: "New dependency component" }).fill("Application");
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Build" }).click();

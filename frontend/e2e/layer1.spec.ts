@@ -45,6 +45,6 @@ test("invalid names are rejected by the backend and not saved", async ({ page })
 
   await expect(page.getByRole("alert")).toContainText("methods.0.name");
   await page.reload();
-  await expect(page.getByLabel("New method name")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Add declaration" })).toBeVisible();
   await expect(page.getByLabel("Method name", { exact: true })).toHaveCount(0);
 });

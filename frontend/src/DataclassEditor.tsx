@@ -1,4 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
+
+import { AddLine, draftBlur } from "./AddLine";
 
 import type { Dataclass, DataclassField } from "./api/types";
 import { SuggestInput } from "./ComponentPicker";
@@ -15,6 +17,8 @@ interface DataclassEditorProps {
 /** A dataclass in the same class-like card as components. */
 export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: DataclassEditorProps) {
   const self = { value: dataclass.id, label: dataclass.name || dataclass.id };
+  const [adding, setAdding] = useState<string | null>(null);
+  const end = () => setAdding(null);
   return (
     <article className="class-card" aria-label={`Dataclass ${dataclass.name}`}>
       <header className="class-header">
@@ -52,6 +56,8 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
       <Fields
         fields={dataclass.fields}
         dataclasses={dataclasses}
+        adding={adding === "field"}
+        onAddingEnd={end}
         onChange={(fields) => onChange({ ...dataclass, fields })}
       />
 
@@ -61,6 +67,8 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
         methods={dataclass.factories}
         dataclasses={dataclasses}
         fixedReturn={self}
+        adding={adding === "factory"}
+        onAddingEnd={end}
         onChange={(factories) => onChange({ ...dataclass, factories })}
       />
 
@@ -68,8 +76,21 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
         owner="dataclass"
         methods={dataclass.methods}
         dataclasses={dataclasses}
+        adding={adding === "method"}
+        onAddingEnd={end}
         onChange={(methods) => onChange({ ...dataclass, methods })}
       />
+
+      {adding === null && (
+        <AddLine
+          options={[
+            { keyword: "field", hint: "a value the dataclass holds" },
+            { keyword: "factory", hint: "a named way to create one" },
+            { keyword: "method", hint: "behavior returning new values" },
+          ]}
+          onPick={setAdding}
+        />
+      )}
     </article>
   );
 }
@@ -78,19 +99,23 @@ interface FieldsProps {
   fields: DataclassField[];
   dataclasses: Dataclass[];
   onChange: (fields: DataclassField[]) => void;
+  adding: boolean;
+  onAddingEnd: () => void;
 }
 
-function Fields({ fields, dataclasses, onChange }: FieldsProps) {
+function Fields({ fields, dataclasses, onChange, adding, onAddingEnd }: FieldsProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const options = typeOptions(dataclasses, { allowVoid: false });
   const update = (index: number, field: DataclassField) =>
     onChange(fields.map((f, i) => (i === index ? field : f)));
 
   const add = (name: string) => {
+    onAddingEnd();
     onChange([...fields, { name, type: "String", description: "" }]);
     focusLater(sectionRef.current, `[data-field="${fields.length}"] [aria-label="Field type"]`);
   };
 
+  if (fields.length === 0 && !adding) return null;
   return (
     <section className="class-section" aria-label="Fields" ref={sectionRef}>
       {fields.map((field, index) => (
@@ -120,10 +145,12 @@ function Fields({ fields, dataclasses, onChange }: FieldsProps) {
           />
         </div>
       ))}
-      <div className="decl draft">
-        <span className="decl-keyword">field</span>
-        <DraftInput label="New field name" placeholder="name" className="var-name" onCommit={add} />
-      </div>
+      {adding && (
+        <div className="decl draft" onBlur={draftBlur(onAddingEnd)}>
+          <span className="decl-keyword">field</span>
+          <DraftInput label="New field name" placeholder="name" className="var-name" autoFocus onCommit={add} />
+        </div>
+      )}
     </section>
   );
 }

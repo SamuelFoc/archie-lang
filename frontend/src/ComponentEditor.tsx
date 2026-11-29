@@ -1,4 +1,7 @@
 import type { Component, Dataclass, Instance, Interface } from "./api/types";
+import { useState } from "react";
+
+import { AddLine, draftBlur } from "./AddLine";
 import { SuggestInput } from "./ComponentPicker";
 import { Dependencies } from "./Dependencies";
 import { AutoTextarea, Methods } from "./Methods";
@@ -32,6 +35,8 @@ export function ComponentEditor({
   onDelete,
   onNavigate,
 }: ComponentEditorProps) {
+  const [adding, setAdding] = useState<string | null>(null);
+  const end = () => setAdding(null);
 
   return (
     <article className="class-card" aria-label={`Component ${component.name}`}>
@@ -50,6 +55,8 @@ export function ComponentEditor({
         <Implements
           implemented={component.implements}
           interfaces={interfaces}
+          adding={adding === "implements"}
+          onAddingEnd={end}
           onChange={(implemented) => onChange({ ...component, implements: implemented })}
           onNavigate={onNavigate}
         />
@@ -79,6 +86,8 @@ export function ComponentEditor({
         components={components}
         interfaces={interfaces}
         instances={instances}
+        adding={adding === "requires"}
+        onAddingEnd={end}
         onChange={(dependencies) => onChange({ ...component, dependencies })}
         onNavigate={onNavigate}
       />
@@ -86,24 +95,44 @@ export function ComponentEditor({
       <Settings
         settings={component.settings}
         dataclasses={dataclasses}
+        adding={adding === "setting"}
+        onAddingEnd={end}
         onChange={(settings) => onChange({ ...component, settings })}
       />
 
       <State
         state={component.state}
         dataclasses={dataclasses}
+        adding={adding === "state"}
+        onAddingEnd={end}
         onChange={(state) => onChange({ ...component, state })}
       />
 
       <Methods
         methods={component.methods}
         stateNames={component.state.map((f) => f.name)}
+        adding={adding === "method"}
+        onAddingEnd={end}
         dataclasses={dataclasses}
         entryName={entryName}
         onMakeEntry={onMakeEntry}
         onChange={(methods) => onChange({ ...component, methods })}
       />
 
+      {adding === null && (
+        <AddLine
+          options={[
+            ...(interfaces.some((i) => !component.implements.includes(i.id))
+              ? [{ keyword: "implements", hint: "an interface this component fulfils" }]
+              : []),
+            { keyword: "requires", hint: "a component or interface this one uses" },
+            { keyword: "setting", hint: "a read-only value, set by the composition" },
+            { keyword: "state", hint: "a value remembered between calls" },
+            { keyword: "method", hint: "behavior with a specification" },
+          ]}
+          onPick={setAdding}
+        />
+      )}
     </article>
   );
 }
@@ -111,17 +140,19 @@ export function ComponentEditor({
 interface ImplementsProps {
   implemented: string[];
   interfaces: Interface[];
+  adding: boolean;
+  onAddingEnd: () => void;
   onChange: (implemented: string[]) => void;
   onNavigate: (id: string) => void;
 }
 
 /** `component X: InterfaceA, InterfaceB` in the header. */
-function Implements({ implemented, interfaces, onChange, onNavigate }: ImplementsProps) {
+function Implements({ implemented, interfaces, adding, onAddingEnd, onChange, onNavigate }: ImplementsProps) {
   const options = interfaces.map((i) => ({ value: i.id, label: i.name }));
   const unused = options.filter((o) => !implemented.includes(o.value));
-  if (interfaces.length === 0 && implemented.length === 0) return null;
+  if (implemented.length === 0 && !adding) return null;
   return (
-    <span className={`implements${implemented.length ? "" : " empty"}`} aria-label="Implements">
+    <span className="implements" aria-label="Implements">
       <span className="punct colon class-colon">:</span>
       {implemented.map((id, i) => (
         <span key={id} className="implemented">
@@ -146,8 +177,8 @@ function Implements({ implemented, interfaces, onChange, onNavigate }: Implement
           </button>
         </span>
       ))}
-      {unused.length > 0 && (
-        <span className="implements-draft">
+      {adding && unused.length > 0 && (
+        <span className="implements-draft" onBlur={draftBlur(onAddingEnd)}>
           {implemented.length > 0 && <span className="punct comma">,</span>}
           <SuggestInput
             label="Implement interface"
@@ -155,8 +186,12 @@ function Implements({ implemented, interfaces, onChange, onNavigate }: Implement
             minSize={1}
             value=""
             placeholder="Interface"
+            autoFocus
             options={unused}
-            onChange={(id) => onChange([...implemented, id])}
+            onChange={(id) => {
+              onAddingEnd();
+              onChange([...implemented, id]);
+            }}
           />
         </span>
       )}

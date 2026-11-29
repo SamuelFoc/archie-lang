@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addMethod, createInTree, pick } from "./helpers";
+import { addMethod, createInTree, pick, startAdding } from "./helpers";
 
 // Layer 7: an interface with two implementations; the composition decides
 // which one Application gets. Switching the binding changes the result
@@ -25,7 +25,7 @@ test("interfaces, implementations and bindings", async ({ page }) => {
     await tree.click({ position: { x: 5, y: 5 } }); // top level
     await createInTree(page, "component", name);
     await page.getByLabel("Component responsibility").fill(`${name} greeter.`);
-    await page.getByRole("article", { name: `Component ${name}` }).locator(".class-header").hover();
+    await startAdding(page, "implements");
     await pick(page, "Implement interface", "Greeter");
     await addMethod(page, "greet", { parameters: [["name", "String"]], returns: "String", behavior });
   }
@@ -33,6 +33,7 @@ test("interfaces, implementations and bindings", async ({ page }) => {
   // Application requires the interface, not a component.
   await tree.getByRole("button", { name: /^Application/ }).click();
   await page.getByLabel("Component responsibility").fill("Entry.");
+  await startAdding(page, "requires");
   await pick(page, "New dependency component", "Greeter");
   await addMethod(page, "run", {
     parameters: [["name", "String"]],
@@ -46,6 +47,7 @@ test("interfaces, implementations and bindings", async ({ page }) => {
 
   // Composition: bind Greeter → Friendly.
   await tree.getByRole("button", { name: /Composition/ }).click();
+  await startAdding(page, "bind");
   await pick(page, "New binding", "Greeter");
   await pick(page, "Binding target for Greeter", "Friendly");
   await page.getByRole("button", { name: "Build", exact: true }).click();

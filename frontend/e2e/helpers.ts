@@ -14,6 +14,7 @@ export async function addMethod(
   name: string,
   options: { returns?: string; parameters?: [string, string][]; behavior?: string } = {},
 ) {
+  await startAdding(page, "method");
   await page.getByLabel("New method name").fill(name);
   await page.getByLabel("New method name").press("Enter");
   for (const [param, type] of options.parameters ?? []) {
@@ -53,4 +54,11 @@ export async function openGenerated(page: Page, path: string) {
   const name = path.split("/").pop()!;
   await section.getByRole("button", { name, exact: true }).click();
   return page.getByLabel("Generated source");
+}
+
+/** Pick a keyword in the visible card's "+ add…" line. */
+export async function startAdding(page: Page, keyword: string) {
+  const add = page.getByRole("combobox", { name: "Add declaration" });
+  await add.fill(keyword);
+  await add.press("Enter");
 }

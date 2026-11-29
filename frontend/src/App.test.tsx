@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { startAdding } from "./testUtils";
 import type { Project } from "./api/types";
 
 // A minimal in-memory fake of the backend API, enough to exercise the UI.
@@ -88,6 +89,7 @@ describe("Archie IDE", () => {
     expect(window.location.hash).toBe("#hello-world");
 
     // Typing into the trailing empty row creates the method.
+    await startAdding(user, "method");
     await user.type(screen.getByLabelText("New method name"), "run{Enter}");
     expect(screen.getByLabelText("Method name")).toHaveValue("run");
     const returns = screen.getByRole("combobox", { name: "Return type" });
@@ -119,7 +121,8 @@ describe("Archie IDE", () => {
     render(<App />);
     await user.type(screen.getByLabelText("New project name"), "P");
     await user.click(screen.getByRole("button", { name: "Create" }));
-    await user.type(await screen.findByLabelText("New method name"), "calc{Enter}");
+    await startAdding(user, "method");
+    await user.type(screen.getByLabelText("New method name"), "calc{Enter}");
 
     // Focus moved into the new method's parameter slot.
     await waitFor(() => expect(screen.getByLabelText("New parameter name")).toHaveFocus());
@@ -144,6 +147,7 @@ describe("Archie IDE", () => {
     expect(screen.getAllByLabelText("Parameter name").map((i) => (i as HTMLInputElement).value)).toEqual(["b"]);
 
     // The keyword toggles visibility (calc is the entry point, so use another).
+    await startAdding(user, "method");
     await user.type(screen.getByLabelText("New method name"), "other{Enter}");
     const other = within(screen.getByRole("article", { name: "Method other" }));
     await user.click(other.getByRole("button", { name: "Make method private" }));
@@ -164,7 +168,8 @@ describe("Archie IDE", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
 
     // The first method added to the root becomes the entry point.
-    await user.type(await screen.findByLabelText("New method name"), "calc{Enter}");
+    await startAdding(user, "method");
+    await user.type(screen.getByLabelText("New method name"), "calc{Enter}");
     const calc = screen.getByRole("article", { name: "Method calc" });
     expect(calc).toHaveTextContent(/^entry\s*method/);
     expect(screen.getByRole("button", { name: "Make method private" })).toBeDisabled();
@@ -173,6 +178,7 @@ describe("Archie IDE", () => {
     const name = screen.getByLabelText("Method name");
     await user.clear(name);
     await user.type(name, "main");
+    await startAdding(user, "method");
     await user.type(screen.getByLabelText("New method name"), "helper{Enter}");
     expect(screen.getByRole("article", { name: "Method main" })).toHaveTextContent(/^entry/);
     expect(screen.getByRole("article", { name: "Method helper" })).not.toHaveTextContent(/^entry/);
@@ -193,7 +199,8 @@ describe("Archie IDE", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
     await user.click(await screen.findByRole("button", { name: "New component" }));
     await user.type(screen.getByLabelText("Add component"), "Tool{Enter}");
-    await user.type(await screen.findByLabelText("New method name"), "go{Enter}");
+    await startAdding(user, "method");
+    await user.type(screen.getByLabelText("New method name"), "go{Enter}");
 
     await user.click(screen.getByRole("button", { name: "Make go the entry point" }));
 
@@ -243,7 +250,8 @@ describe("Archie IDE", () => {
     render(<App />);
     await user.type(screen.getByLabelText("New project name"), "P");
     await user.click(screen.getByRole("button", { name: "Create" }));
-    await user.type(await screen.findByLabelText("New method name"), "my{Enter}");
+    await startAdding(user, "method");
+    await user.type(screen.getByLabelText("New method name"), "my{Enter}");
     await user.type(screen.getByLabelText("Method name"), " bad");
 
     await user.click(screen.getByRole("button", { name: "Save" }));

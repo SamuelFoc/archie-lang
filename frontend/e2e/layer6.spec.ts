@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addMethod, openGenerated, pick } from "./helpers";
+import { addMethod, openGenerated, pick, startAdding } from "./helpers";
 
 // Layer 6: component state. The Demo provider cannot implement stateful
 // behavior; this verifies editing, persistence, validation and generated
@@ -12,6 +12,7 @@ test("declare state and state access", async ({ page }) => {
   await expect(page.getByLabel("Component name")).toHaveValue("Application");
   await page.getByLabel("Component responsibility").fill("Count calls.");
 
+  await startAdding(page, "state");
   await page.getByLabel("New state name").fill("history");
   await page.getByLabel("New state name").press("Enter");
   await pick(page, "State type", "List[String]");

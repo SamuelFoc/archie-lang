@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Dataclass, Method, Parameter, StateUse } from "./api/types";
+import { draftBlur } from "./AddLine";
 import { SuggestInput } from "./ComponentPicker";
 import type { SuggestOption } from "./ComponentPicker";
 import { highlightType, typeOptions } from "./typeOptions";
@@ -28,7 +29,11 @@ function removeAt<T>(items: T[], index: number): T[] {
 export function focusLater(root: HTMLElement | null, selector: string) {
   const before = document.activeElement;
   requestAnimationFrame(() => {
-    if (document.activeElement !== before) return;
+    const now = document.activeElement;
+    // Focus is unchanged, or was lost because the entry it was in went away
+    // (the add row closes after committing). Never steal it from elsewhere.
+    const lost = now === null || now === document.body;
+    if (now !== before && !lost) return;
     root?.querySelector<HTMLElement>(selector)?.focus();
   });
 }
@@ -50,6 +55,7 @@ interface DraftInputProps {
   placeholder: string;
   className?: string;
   inputRef?: React.Ref<HTMLInputElement>;
+  autoFocus?: boolean;
   onCommit: (text: string) => void;
 }
 
@@ -57,7 +63,14 @@ interface DraftInputProps {
  * The trailing empty entry of a list. Typing a name and pressing Enter (or
  * leaving the field) turns it into a real entry; an empty draft is ignored.
  */
-export function DraftInput({ label, placeholder, className = "", inputRef, onCommit }: DraftInputProps) {
+export function DraftInput({
+  label,
+  placeholder,
+  className = "",
+  inputRef,
+  autoFocus = false,
+  onCommit,
+}: DraftInputProps) {
   const [text, setText] = useState("");
   const commit = () => {
     const name = text.trim();
@@ -68,6 +81,7 @@ export function DraftInput({ label, placeholder, className = "", inputRef, onCom
     <input
       ref={inputRef}
       aria-label={label}
+      autoFocus={autoFocus}
       className={`code-input draft-input ${className}`}
       value={text}
       placeholder={placeholder}
@@ -100,6 +114,9 @@ interface MethodsProps {
   owner?: "component" | "dataclass" | "interface";
   /** The component's state fields, which methods may declare in `uses`. */
   stateNames?: string[];
+  /** Show the empty row for a new method (opened from the card's add line). */
+  adding?: boolean;
+  onAddingEnd?: () => void;
   /** Name of the program's entry method if it is in this list. */
   entryName?: string | null;
   /** Make a method the program's entry point (components only). */
@@ -116,6 +133,8 @@ export function Methods({
   entryName = null,
   onMakeEntry,
   stateNames = [],
+  adding = true,
+  onAddingEnd = () => {},
 }: MethodsProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const k = KIND[kind];
@@ -123,6 +142,7 @@ export function Methods({
   const returnOptions = typeOptions(dataclasses, { allowVoid: true });
 
   const addMethod = (name: string) => {
+    onAddingEnd();
     onChange([
       ...methods,
       {
@@ -141,6 +161,7 @@ export function Methods({
     );
   };
 
+  if (methods.length === 0 && !adding) return null;
   return (
     <section className="class-section methods" aria-label={`${k.title}s`} ref={sectionRef}>
       {methods.map((method, index) => (
@@ -160,18 +181,21 @@ export function Methods({
           onDelete={() => onChange(removeAt(methods, index))}
         />
       ))}
-      <div className="method draft">
+      {adding && (
+      <div className="method draft" onBlur={draftBlur(onAddingEnd)}>
         <div className="signature-line">
           <span className="decl-keyword">{kind}</span>
           <DraftInput
             label={`New ${kind} name`}
             placeholder={k.placeholder}
             className="method-name"
+            autoFocus
             onCommit={addMethod}
           />
           <span className="punct">()</span>
         </div>
       </div>
+      )}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import type { Component, Dependency, Instance, Interface } from "./api/types";
+import { draftBlur } from "./AddLine";
 import { SuggestInput } from "./ComponentPicker";
 import type { SuggestOption } from "./ComponentPicker";
 
@@ -22,6 +23,9 @@ interface DependenciesProps {
   instances?: Instance[];
   onChange: (dependencies: Dependency[]) => void;
   onNavigate: (componentId: string) => void;
+  /** Show the row for a new dependency (opened from the card's add line). */
+  adding?: boolean;
+  onAddingEnd?: () => void;
 }
 
 export function Dependencies({
@@ -31,6 +35,8 @@ export function Dependencies({
   instances = [],
   onChange,
   onNavigate,
+  adding = true,
+  onAddingEnd = () => {},
 }: DependenciesProps) {
   const others = components.filter((c) => c.id !== component.id);
   const names = new Map(components.map((c) => [c.id, c.name]));
@@ -64,16 +70,13 @@ export function Dependencies({
     const name = draftName.trim() || uniqueAlias(base, taken);
     onChange([...deps, { name, target: target.value }]);
     setDraftName("");
-    // Continue on the next empty row (unless the user moved elsewhere).
-    const before = document.activeElement;
-    requestAnimationFrame(() => {
-      if (document.activeElement === before) draftNameRef.current?.focus();
-    });
+    onAddingEnd();
   };
 
   const update = (index: number, dep: Dependency) =>
     onChange(deps.map((d, i) => (i === index ? dep : d)));
 
+  if (deps.length === 0 && !adding) return null;
   return (
     <section className="class-section" aria-label="Dependencies">
       {deps.map((dep, index) => (
@@ -108,15 +111,15 @@ export function Dependencies({
           </button>
         </div>
       ))}
-      {options.length === 0 ? (
-        deps.length === 0 ? null : (
-          <p className="muted decl-hint">Create another component to require it.</p>
-        )
-      ) : (
-        <div className="decl draft">
+      {adding && options.length === 0 && (
+        <p className="muted decl-hint">Create another component or interface to require it.</p>
+      )}
+      {adding && options.length > 0 && (
+        <div className="decl draft" onBlur={draftBlur(() => !draftName.trim() && onAddingEnd())}>
           <span className="decl-keyword">requires</span>
           <input
             ref={draftNameRef}
+            autoFocus
             aria-label="New dependency name"
             className="code-input var-name"
             value={draftName}

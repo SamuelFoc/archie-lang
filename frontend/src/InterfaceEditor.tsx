@@ -1,3 +1,6 @@
+import { useState } from "react";
+
+import { AddLine } from "./AddLine";
 import type { Dataclass, Interface } from "./api/types";
 import { AutoTextarea, Methods } from "./Methods";
 
@@ -11,6 +14,7 @@ interface InterfaceEditorProps {
 
 /** An interface: named, public method contracts that components implement. */
 export function InterfaceEditor({ iface, dataclasses, implementers, onChange, onDelete }: InterfaceEditorProps) {
+  const [adding, setAdding] = useState(false);
   return (
     <article className="class-card" aria-label={`Interface ${iface.name}`}>
       <header className="class-header">
@@ -41,8 +45,16 @@ export function InterfaceEditor({ iface, dataclasses, implementers, onChange, on
         owner="interface"
         methods={iface.methods}
         dataclasses={dataclasses}
+        adding={adding}
+        onAddingEnd={() => setAdding(false)}
         onChange={(methods) => onChange({ ...iface, methods })}
       />
+      {!adding && (
+        <AddLine
+          options={[{ keyword: "method", hint: "a contract implementations provide" }]}
+          onPick={() => setAdding(true)}
+        />
+      )}
       <p className="muted implementers">
         {implementers.length > 0
           ? `Implemented by ${implementers.join(", ")}.`

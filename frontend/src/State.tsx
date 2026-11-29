@@ -1,20 +1,28 @@
 import { useRef } from "react";
 
 import type { Dataclass, SettingField, StateField } from "./api/types";
+import { draftBlur } from "./AddLine";
 import { SuggestInput } from "./ComponentPicker";
 import { DraftInput, focusLater } from "./Methods";
 import { highlightType, typeOptions } from "./typeOptions";
 
-interface StateProps {
+interface AddingProps {
+  /** Show the row for a new entry (opened from the card's add line). */
+  adding?: boolean;
+  onAddingEnd?: () => void;
+}
+
+interface StateProps extends AddingProps {
   state: StateField[];
   dataclasses: Dataclass[];
   onChange: (state: StateField[]) => void;
 }
 
 /** `state name: Type = initial` lines (remembered between calls). */
-export function State({ state, dataclasses, onChange }: StateProps) {
+export function State({ state, dataclasses, onChange, ...adding }: StateProps) {
   return (
     <ValueDeclarations
+      {...adding}
       keyword="state"
       title="Remembered between calls. One shared instance per program; values are replaced, never changed in place."
       fields={state.map((f) => ({ ...f, value: f.initial }))}
@@ -27,16 +35,17 @@ export function State({ state, dataclasses, onChange }: StateProps) {
   );
 }
 
-interface SettingsProps {
+interface SettingsProps extends AddingProps {
   settings: SettingField[];
   dataclasses: Dataclass[];
   onChange: (settings: SettingField[]) => void;
 }
 
 /** `setting name: Type = default` lines (read-only; the composition may override). */
-export function Settings({ settings, dataclasses, onChange }: SettingsProps) {
+export function Settings({ settings, dataclasses, onChange, ...adding }: SettingsProps) {
   return (
     <ValueDeclarations
+      {...adding}
       keyword="setting"
       title="Read-only. The composition may override the default: instance x = Component(name=value)."
       fields={settings.map((f) => ({ ...f, value: f.default }))}
@@ -56,7 +65,7 @@ interface Declared {
   description: string;
 }
 
-interface ValueDeclarationsProps {
+interface ValueDeclarationsProps extends AddingProps {
   keyword: "state" | "setting";
   title: string;
   fields: Declared[];
@@ -73,6 +82,8 @@ function ValueDeclarations({
   dataclasses,
   newValue,
   onChange,
+  adding = true,
+  onAddingEnd = () => {},
 }: ValueDeclarationsProps) {
   const label = keyword === "state" ? "State" : "Setting";
   const sectionRef = useRef<HTMLElement>(null);
@@ -81,11 +92,13 @@ function ValueDeclarations({
     onChange(state.map((f, i) => (i === index ? field : f)));
 
   const add = (name: string) => {
+    onAddingEnd();
     onChange([...state, { name, ...newValue, description: "" }]);
     focusLater(sectionRef.current, `[data-state="${state.length}"] [aria-label="${label} type"]`);
   };
 
   return (
+    state.length === 0 && !adding ? null : (
     <section className="class-section" aria-label={label} ref={sectionRef}>
       {state.map((field, index) => (
         <div className="decl" key={index} data-state={index}>
@@ -127,15 +140,19 @@ function ValueDeclarations({
           />
         </div>
       ))}
-      <div className="decl draft">
-        <span className="decl-keyword">{keyword}</span>
-        <DraftInput
-          label={`New ${keyword} name`}
-          placeholder="name"
-          className="var-name"
-          onCommit={add}
-        />
-      </div>
+      {adding && (
+        <div className="decl draft" onBlur={draftBlur(onAddingEnd)}>
+          <span className="decl-keyword">{keyword}</span>
+          <DraftInput
+            label={`New ${keyword} name`}
+            placeholder="name"
+            className="var-name"
+            autoFocus
+            onCommit={add}
+          />
+        </div>
+      )}
     </section>
+    )
   );
 }

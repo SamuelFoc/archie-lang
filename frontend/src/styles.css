@@ -582,8 +582,6 @@ button.icon.toolbar-icon:hover:not(:disabled), button.icon.toolbar-icon.active {
 .class-colon { margin-right: 8px !important; }
 .implemented { display: inline-flex; align-items: center; }
 .implemented:hover button.icon.mini { opacity: 1; }
-.class-header:not(:hover):not(:focus-within) .implements.empty { display: none; }
-.class-header:not(:hover):not(:focus-within) .implements-draft { display: none; }
 .composition-hint { font-size: 12px; }
 .bound-type { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--syn-type); padding: 1px; }
 .bound-type.missing { color: var(--danger); }
@@ -593,3 +591,14 @@ button.icon.toolbar-icon:hover:not(:disabled), button.icon.toolbar-icon.active {
 .implementers { font-size: 12px; margin: 0; }
 .binding .bound-type + .punct.arrow { margin-left: 8px; }
 .class-header .implements { margin-left: -10px; }
+
+/* The single "+ add…" line at the end of a card. */
+.add-line { opacity: 0.55; margin-top: 2px; }
+.add-line:hover, .add-line:focus-within { opacity: 1; }
+.add-plus { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-right: 6px; }
+.class-card .code-input.add-input { color: var(--syn-section); font-weight: 600; }
+.class-card .code-input.add-input::placeholder { font-weight: normal; font-style: italic; }
+
+/* Header: one line, centered; implements never changes its height. */
+.class-card .class-header { align-items: center; }
+.class-header .implements { align-items: center; }

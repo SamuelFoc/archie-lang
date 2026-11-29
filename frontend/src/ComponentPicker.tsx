@@ -19,6 +19,7 @@ interface SuggestInputProps {
   className?: string;
   /** Minimum width in characters. */
   minSize?: number;
+  autoFocus?: boolean;
   /** Syntax-highlighted rendering of the text, shown while not editing. */
   highlight?: (text: string) => React.ReactNode;
 }
@@ -68,6 +69,7 @@ export function SuggestInput({
   className = "",
   minSize = 6,
   highlight,
+  autoFocus = false,
 }: SuggestInputProps) {
   const modifierHeld = useModifierHeld();
   const current = candidates.find((c) => c.value === value);
@@ -139,6 +141,7 @@ export function SuggestInput({
       )}
       <input
         ref={inputRef}
+        autoFocus={autoFocus}
         role="combobox"
         aria-label={label}
         aria-expanded={open && suggestions.length > 0}
