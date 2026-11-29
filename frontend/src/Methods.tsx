@@ -95,8 +95,9 @@ interface MethodsProps {
   kind?: MethodKind;
   /** Factories always return their dataclass: shown, not editable. */
   fixedReturn?: SuggestOption;
-  /** Who may call private members, for the visibility tooltip. */
-  owner?: "component" | "dataclass";
+  /** Who may call private members, for the visibility tooltip. Interface
+   * methods are always public. */
+  owner?: "component" | "dataclass" | "interface";
   /** The component's state fields, which methods may declare in `uses`. */
   stateNames?: string[];
   /** Name of the program's entry method if it is in this list. */
@@ -178,7 +179,7 @@ export function Methods({
 interface MethodEditorProps {
   index: number;
   kind: MethodKind;
-  owner: "component" | "dataclass";
+  owner: "component" | "dataclass" | "interface";
   method: Method;
   parameterOptions: SuggestOption[];
   returnOptions: SuggestOption[];
@@ -226,6 +227,11 @@ function MethodEditor({
             entry
           </span>
         )}
+        {owner === "interface" ? (
+          <span className="decl-keyword" title="Interface methods are always public">
+            method
+          </span>
+        ) : (
         <button
           type="button"
           className={`decl-keyword visibility ${isPrivate ? "private" : "public"}`}
@@ -245,6 +251,7 @@ function MethodEditor({
           {isPrivate && <span className="modifier">private </span>}
           {kind}
         </button>
+        )}
         <input
           aria-label={`${title} name`}
           className="code-input method-name"

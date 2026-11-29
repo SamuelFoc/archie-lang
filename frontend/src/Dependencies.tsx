@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 
-import type { Component, Dependency } from "./api/types";
-import { ComponentPicker } from "./ComponentPicker";
+import type { Component, Dependency, Instance, Interface } from "./api/types";
+import { SuggestInput } from "./ComponentPicker";
+import type { SuggestOption } from "./ComponentPicker";
 
 function lowerFirst(name: string): string {
   return name.charAt(0).toLowerCase() + name.slice(1);
@@ -17,6 +18,8 @@ function uniqueAlias(base: string, taken: string[]): string {
 interface DependenciesProps {
   component: Component;
   components: Component[];
+  interfaces?: Interface[];
+  instances?: Instance[];
   onChange: (dependencies: Dependency[]) => void;
   onNavigate: (componentId: string) => void;
 }
@@ -24,10 +27,29 @@ interface DependenciesProps {
 export function Dependencies({
   component,
   components,
+  interfaces = [],
+  instances = [],
   onChange,
   onNavigate,
 }: DependenciesProps) {
   const others = components.filter((c) => c.id !== component.id);
+  const names = new Map(components.map((c) => [c.id, c.name]));
+  // Anything a component can require: components, interfaces (bound in the
+  // composition), named instances and maps of interface implementations.
+  const options: SuggestOption[] = [
+    ...others.map((c) => ({ value: c.id, label: c.name, ...(c.description ? { detail: c.description } : {}) })),
+    ...interfaces.map((i) => ({ value: i.id, label: i.name, detail: "interface" })),
+    ...instances.map((i) => ({
+      value: i.id,
+      label: i.name,
+      detail: `instance of ${names.get(i.component) ?? i.component}`,
+    })),
+    ...interfaces.map((i) => ({
+      value: `Map[String, ${i.id}]`,
+      label: `Map[String, ${i.name}]`,
+      detail: "map of implementations",
+    })),
+  ];
   const deps = component.dependencies;
   // The trailing empty row. It becomes a dependency once a component is
   // chosen; a name typed before that is kept here meanwhile.
@@ -35,11 +57,12 @@ export function Dependencies({
   const draftNameRef = useRef<HTMLInputElement>(null);
 
   const commitDraft = (componentId: string) => {
-    const target = others.find((c) => c.id === componentId);
+    const target = options.find((o) => o.value === componentId);
     if (!target) return;
     const taken = [...deps.map((d) => d.name), ...component.methods.map((m) => m.name)];
-    const name = draftName.trim() || uniqueAlias(lowerFirst(target.name) || "dependency", taken);
-    onChange([...deps, { name, component_id: target.id }]);
+    const base = lowerFirst(target.label.replace(/^Map\[String, (.*)\]$/, "$1s")) || "dependency";
+    const name = draftName.trim() || uniqueAlias(base, taken);
+    onChange([...deps, { name, target: target.value }]);
     setDraftName("");
     // Continue on the next empty row (unless the user moved elsewhere).
     const before = document.activeElement;
@@ -65,11 +88,12 @@ export function Dependencies({
             onChange={(e) => update(index, { ...dep, name: e.target.value })}
           />
           <span className="punct">:</span>
-          <ComponentPicker
-            value={dep.component_id}
-            candidates={others}
+          <SuggestInput
+            value={dep.target}
+            options={options}
+            className="type"
             label={`Dependency component for ${dep.name}`}
-            onChange={(componentId) => update(index, { ...dep, component_id: componentId })}
+            onChange={(componentId) => update(index, { ...dep, target: componentId })}
             onOpen={onNavigate}
           />
           <span className="spacer" />
@@ -84,7 +108,7 @@ export function Dependencies({
           </button>
         </div>
       ))}
-      {others.length === 0 ? (
+      {options.length === 0 ? (
         deps.length === 0 ? null : (
           <p className="muted decl-hint">Create another component to require it.</p>
         )
@@ -102,11 +126,12 @@ export function Dependencies({
             onChange={(e) => setDraftName(e.target.value)}
           />
           <span className="punct">:</span>
-          <ComponentPicker
+          <SuggestInput
             value=""
-            candidates={others}
-            label="New dependency component"
+            options={options}
+            className="type"
             placeholder="Component"
+            label="New dependency component"
             onChange={commitDraft}
           />
         </div>

@@ -574,3 +574,22 @@ button.icon.toolbar-icon:hover:not(:disabled), button.icon.toolbar-icon.active {
 .sidebar .tree-item, .sidebar .folder-name { font-size: 13px; }
 .toolbar-separator { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--border); }
 .theme-toggle { margin-right: -6px; }
+
+/* Layer 7: interfaces and composition. */
+.kind.interface { color: var(--syn-section); }
+.kind.composition { border: none; font-size: 12px; padding: 0 2px; color: var(--muted); }
+.implements { display: inline-flex; align-items: baseline; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; }
+.class-colon { margin-right: 8px !important; }
+.implemented { display: inline-flex; align-items: center; }
+.implemented:hover button.icon.mini { opacity: 1; }
+.class-header:not(:hover):not(:focus-within) .implements.empty { display: none; }
+.class-header:not(:hover):not(:focus-within) .implements-draft { display: none; }
+.composition-hint { font-size: 12px; }
+.bound-type { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--syn-type); padding: 1px; }
+.bound-type.missing { color: var(--danger); }
+.map-targets { margin-left: 46px; }
+.map-entry { padding-left: 0; }
+.setting-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.implementers { font-size: 12px; margin: 0; }
+.binding .bound-type + .punct.arrow { margin-left: 8px; }
+.class-header .implements { margin-left: -10px; }

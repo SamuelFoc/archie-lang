@@ -162,7 +162,7 @@ def create_app(
             image=settings.runtime_image, timeout_seconds=settings.run_timeout
         )
 
-    app = FastAPI(title="Archie", version="0.0.5")
+    app = FastAPI(title="Archie", version="0.0.7")
 
     def load(project_id: str) -> Project:
         try:
@@ -281,19 +281,25 @@ def create_app(
         graph = DependencyGraph(project)
         reachable = graph.reachable_from_root()
         cycles = graph.cycles()
-        known = set(graph.ids)
         components = [
             GraphComponentOut(
                 id=c.id,
                 name=c.name,
                 reachable=c.id in reachable,
+                # Resolved through instances and bindings: the components that
+                # actually fill each dependency.
                 dependencies=[
                     GraphDependencyOut(
-                        alias=d.name,
-                        component_id=d.component_id,
-                        missing=d.component_id not in known,
+                        alias=e.alias, component_id=e.dependency, missing=False
                     )
-                    for d in c.dependencies
+                    for e in graph.direct(c.id)
+                ]
+                + [
+                    GraphDependencyOut(
+                        alias=e.alias, component_id=e.dependency, missing=True
+                    )
+                    for e in graph.missing
+                    if e.consumer == c.id
                 ],
                 dependents=[
                     GraphDependentOut(component_id=e.consumer, alias=e.alias)

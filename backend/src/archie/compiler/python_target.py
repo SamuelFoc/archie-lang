@@ -28,6 +28,7 @@ from archie.compiler.provider import DependencyContract
 from archie.compiler.provider import Implementation
 from archie.compiler.provider import ImplementationProvider
 from archie.compiler.provider import ImplementationRequest
+from archie.core.composition import Resolver
 from archie.core.diagnostics import Diagnostic
 from archie.core.graph import DependencyGraph
 from archie.core.literals import check_literal
@@ -45,6 +46,7 @@ TARGET = "python"
 ENTRY_FILE = "archie_main.py"
 PACKAGE = "components"
 VALUES_MODULE = "archie_values"
+INTERFACES_MODULE = "archie_interfaces"
 RESULT_MARKER = "__ARCHIE_RESULT__"
 
 PYTHON_TYPES = {
@@ -63,15 +65,16 @@ _RESERVED_TYPE_NAMES = {
     "dataclasses",
     "typing",
     VALUES_MODULE,
+    INTERFACES_MODULE,
     PACKAGE,
 }
 
 
-def module_name(component: Component) -> str:
+def module_name(component) -> str:
     return component.id.replace("-", "_")
 
 
-def module_alias(component: Component) -> str:
+def module_alias(component) -> str:
     return f"_c_{module_name(component)}"
 
 
@@ -168,12 +171,28 @@ def check_names(project: Project) -> list[Diagnostic]:
                     component_id=c.id,
                 )
         check_methods(c, c.methods)
-        for f in c.state:
+        for f in [*c.state, *c.settings]:
             if keyword.iskeyword(f.name) or internal(f.name):
                 error(
-                    f"State name {f.name!r} in {c.name} cannot be used in Python.",
+                    f"Name {f.name!r} in {c.name} cannot be used in Python.",
                     component_id=c.id,
                 )
+
+    for i in project.interfaces:
+        if keyword.iskeyword(i.name) or i.name in _BUILTINS | _RESERVED_TYPE_NAMES:
+            error(
+                f"Interface name {i.name!r} cannot be used in Python.",
+                component_id=i.id,
+            )
+        check_methods(i, i.methods)
+
+    for instance in project.composition.instances:
+        other = modules.setdefault(module_name(instance), instance.id)
+        if other != instance.id:
+            error(
+                f"IDs {other!r} and {instance.id!r} map to the same Python name.",
+                component_id=instance.id,
+            )
 
     for d in project.dataclasses:
         if keyword.iskeyword(d.name) or d.name in _BUILTINS | _RESERVED_TYPE_NAMES:
@@ -235,21 +254,10 @@ def plan_requests(project: Project) -> list[ImplementationRequest]:
 
     by_id = {c.id: c for c in project.components}
     graph = DependencyGraph(project)
+    resolver = Resolver(project)
     for component_id in graph.construction_order():
         component = by_id[component_id]
-        contracts = [
-            DependencyContract(
-                alias=e.alias,
-                component_name=by_id[e.dependency].name,
-                # Consumers only ever see public methods.
-                methods=[
-                    m
-                    for m in by_id[e.dependency].methods
-                    if m.visibility == Visibility.PUBLIC
-                ],
-            )
-            for e in graph.direct(component_id)
-        ]
+        contracts = [_contract(d, resolver) for d in component.dependencies]
         for method in component.methods:
             requests.append(
                 ImplementationRequest(
@@ -257,6 +265,88 @@ def plan_requests(project: Project) -> list[ImplementationRequest]:
                 )
             )
     return requests
+
+
+def _contract(dependency, resolver: Resolver) -> DependencyContract:
+    """What a consumer knows about one dependency: an interface's contract,
+    or a concrete component's public methods. Never an implementation."""
+    resolved = resolver.resolve(dependency.target)
+    if resolved.interface is not None:
+        return DependencyContract(
+            alias=dependency.name,
+            component_name=resolved.interface.name,
+            methods=resolved.interface.methods,
+            kind="map" if resolved.nodes is not None else "interface",
+        )
+    component = resolver.node(resolved.node).component
+    return DependencyContract(
+        alias=dependency.name,
+        component_name=component.name,
+        # Consumers only ever see public methods.
+        methods=[m for m in component.methods if m.visibility == Visibility.PUBLIC],
+    )
+
+
+@dataclass(frozen=True)
+class DependencySpec:
+    """How a dependency appears in a component's constructor."""
+
+    alias: str
+    annotation: str
+    module: str | None = None  # Component module to import, if concrete.
+    interface: str | None = None  # Interface name to import, if any.
+
+
+def dependency_specs(component: Component, resolver: Resolver) -> list[DependencySpec]:
+    specs = []
+    for d in component.dependencies:
+        resolved = resolver.resolve(d.target)
+        if resolved.interface is not None:
+            name = resolved.interface.name
+            annotation = f"dict[str, {name}]" if resolved.nodes is not None else name
+            specs.append(DependencySpec(d.name, annotation, interface=name))
+        else:
+            dep = resolver.node(resolved.node).component
+            specs.append(
+                DependencySpec(
+                    d.name, f"{module_alias(dep)}.{dep.name}", module=module_name(dep)
+                )
+            )
+    return specs
+
+
+def render_interfaces(project: Project) -> str:
+    """typing.Protocol per interface (structural; documents the contracts)."""
+    names = {d.id: d.name for d in project.dataclasses}
+    lines = [
+        "# Generated by Archie from the project's interfaces. Do not edit.",
+        "",
+        "from __future__ import annotations",
+        "",
+        "import typing",
+    ]
+    if project.dataclasses:
+        lines.append(f"from {VALUES_MODULE} import {', '.join(sorted(names.values()))}")
+    for i in project.interfaces:
+        lines += ["", "", f"class {i.name}(typing.Protocol):"]
+        blocks: list[list[str]] = []
+        if i.description.strip():
+            blocks.append(_comment(i.description, "    "))
+        for m in i.methods:
+            blocks.append(
+                [
+                    f"    {_signature(m, names)}",
+                    *_comment(m.description, "        "),
+                    "        ...",
+                ]
+            )
+        if not blocks:
+            blocks.append(["    pass"])
+        for n, block in enumerate(blocks):
+            if n:
+                lines.append("")
+            lines += block
+    return "\n".join(lines) + "\n"
 
 
 def _collect_imports(
@@ -369,14 +459,11 @@ def render_values(
 
 def render_component(
     component: Component,
-    dependencies: list[tuple[str, Component]],
+    dependencies: list[DependencySpec],
     implementations: dict[MethodKey, Implementation],
     dataclasses: list[Dataclass] | None = None,
 ) -> str:
-    """Deterministic module source for one component.
-
-    `dependencies` pairs each alias with the referenced component.
-    """
+    """Deterministic module source for one component."""
     dataclasses = dataclasses or []
     names = {d.id: d.name for d in dataclasses}
     imports = _collect_imports(component.id, component.methods, implementations)
@@ -390,25 +477,38 @@ def render_component(
 
     lines = [f"# Generated by Archie from component {component.id!r}. Do not edit.", ""]
     lines += [f"import {name}" for name in sorted(imports)]
-    dep_modules = sorted({module_name(dep) for _, dep in dependencies})
+    dep_modules = sorted({d.module for d in dependencies if d.module})
     lines += [f"from {PACKAGE} import {m} as _c_{m}" for m in dep_modules]
+    interface_names = sorted({d.interface for d in dependencies if d.interface})
+    if interface_names:
+        lines.append(f"from {INTERFACES_MODULE} import {', '.join(interface_names)}")
     if dataclasses:
         value_names = ", ".join(sorted(names.values()))
         lines.append(f"from {VALUES_MODULE} import {value_names}")
     if component.state:
         lines.append("import threading")
-    if imports or dep_modules or dataclasses or component.state:
+    if imports or dep_modules or interface_names or dataclasses or component.state:
         lines.append("")
     lines += ["", f"class {component.name}:"]
     body: list[list[str]] = []
     if component.description.strip():
         body.append(_comment(component.description, "    "))
-    if dependencies or component.state:
-        params = "".join(
-            f", {alias}: {module_alias(dep)}.{dep.name}" for alias, dep in dependencies
-        )
+    if dependencies or component.state or component.settings:
+        params = "".join(f", {d.alias}: {d.annotation}" for d in dependencies)
+        if component.settings:
+            # Settings: keyword-only, with their declared defaults.
+            params += ", *" + "".join(
+                f", {f.name}: {python_type(f.type, names)} = "
+                + python_literal(
+                    check_literal(f.default, f.type, dataclasses), f.type, dataclasses
+                )
+                for f in component.settings
+            )
         init = [f"    def __init__(self{params}) -> None:"]
-        init += [f"        self.{alias} = {alias}" for alias, _ in dependencies]
+        init += [f"        self.{d.alias} = {d.alias}" for d in dependencies]
+        for f in component.settings:
+            init += _comment(f.description, "        ")
+            init.append(f"        self.{f.name} = {f.name}  # setting (read-only)")
         for f in component.state:
             init += _comment(f.description, "        ")
             value = check_literal(f.initial, f.type, dataclasses)
@@ -488,28 +588,51 @@ def encode(value):
 '''
 
 
+def _construction(project: Project, resolver: Resolver) -> tuple[list[str], list[str]]:
+    """Module imports and construct() lines: one object per instance reachable
+    from the root, dependency-first, wired through the composition."""
+    nodes = resolver.construction_order(project.root_component)
+    var = {n.id: f"_n_{n.id.replace('-', '_')}" for n in nodes}
+    components = list(dict.fromkeys(n.component.id for n in nodes))
+    by_id = {c.id: c for c in project.components}
+    imports = [
+        f"from {PACKAGE} import {module_name(by_id[c])} as {module_alias(by_id[c])}"
+        for c in components
+    ]
+    lines = []
+    for node in nodes:
+        args = []
+        for alias, resolved in resolver.dependencies(node):
+            if resolved.nodes is not None:
+                items = ", ".join(f"{k!r}: {var[v]}" for k, v in resolved.nodes.items())
+                args.append(f"{alias}={{{items}}}")
+            else:
+                args.append(f"{alias}={var[resolved.node]}")
+        types = {f.name: f.type for f in node.component.settings}
+        for name, literal in node.settings.items():
+            value = check_literal(literal, types[name], project.dataclasses)
+            rendered = python_literal(value, types[name], project.dataclasses)
+            args.append(f"{name}={rendered}")
+        label = f"  # instance {node.name}" if node.id != node.component.id else ""
+        lines.append(
+            f"    {var[node.id]} = {module_alias(node.component)}."
+            f"{node.component.name}({', '.join(args)}){label}"
+        )
+    lines.append(f"    return {var[project.root_component]}")
+    return imports, lines
+
+
 def _entry_point(
-    order: list[Component],
-    dependencies: dict[str, list[tuple[str, Component]]],
+    project: Project,
+    resolver: Resolver,
     root: Component,
     method: Method,
     dataclasses: list[Dataclass],
 ) -> str:
     names = {d.id: d.name for d in dataclasses}
-    module_imports = [
-        f"from {PACKAGE} import {module_name(c)} as {module_alias(c)}" for c in order
-    ]
+    module_imports, construct = _construction(project, resolver)
     if dataclasses:
         module_imports.insert(0, f"import {VALUES_MODULE} as _v")
-    construct = []
-    for c in order:
-        args = ", ".join(
-            f"{alias}={module_alias(dep)}_instance" for alias, dep in dependencies[c.id]
-        )
-        construct.append(
-            f"    {module_alias(c)}_instance = {module_alias(c)}.{c.name}({args})"
-        )
-    construct.append(f"    return {module_alias(root)}_instance")
     parameters = ", ".join(
         f"{p.name!r}: {python_type(p.type, names, '_v.')}" for p in method.parameters
     )
@@ -535,7 +658,7 @@ RETURNS = {returns}
 {_BOUNDARY}
 
 def construct():
-    # Dependency-first; one shared instance per component.
+    # The composition: dependency-first, one object per instance.
 {chr(10).join(construct)}
 
 
@@ -599,11 +722,8 @@ def assemble(
     """Render the program from already-accepted method implementations."""
     by_id = {c.id: c for c in project.components}
     graph = DependencyGraph(project)
+    resolver = Resolver(project)
     order = [by_id[i] for i in graph.construction_order()]
-    dependencies = {
-        c.id: [(e.alias, by_id[e.dependency]) for e in graph.direct(c.id)]
-        for c in order
-    }
     root = by_id[project.root_component]
     entry = next(m for m in root.methods if m.name == project.entry_method)
 
@@ -612,11 +732,16 @@ def assemble(
         files[f"{VALUES_MODULE}.py"] = render_values(
             project.dataclasses, implementations
         )
+    if project.interfaces:
+        files[f"{INTERFACES_MODULE}.py"] = render_interfaces(project)
     for component in order:
         files[f"{PACKAGE}/{module_name(component)}.py"] = render_component(
-            component, dependencies[component.id], implementations, project.dataclasses
+            component,
+            dependency_specs(component, resolver),
+            implementations,
+            project.dataclasses,
         )
     files[ENTRY_FILE] = _entry_point(
-        order, dependencies, root, entry, project.dataclasses
+        project, resolver, root, entry, project.dataclasses
     )
     return files

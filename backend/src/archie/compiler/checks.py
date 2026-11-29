@@ -88,11 +88,14 @@ def check_implementation(
     reads = {u.name for u in method.uses}
     writes = {u.name for u in method.uses if u.writes}
     callees = {m.name: m for m in owner.methods}
-    own_methods = {m.name for m in owner.methods}
+    settings = {f.name for f in getattr(owner, "settings", [])}
+    own_methods = {m.name for m in owner.methods} | settings
     # Dataclass methods may read their fields and call factories.
     own_methods |= {f.name for f in getattr(owner, "fields", [])}
     own_methods |= {c.name for c in getattr(owner, "factories", [])}
     deps = {d.alias: {m.name for m in d.methods} for d in request.dependencies}
+    # Map dependencies are plain dicts: their methods are dict methods.
+    map_aliases = {d.alias for d in request.dependencies if d.kind == "map"}
     returns_value = False
 
     problems += _state_problems(tree, method.name, state_types, reads, writes, callees)
@@ -125,6 +128,12 @@ def check_implementation(
                 )
             if _is_self(node.value) and node.attr in state_types:
                 pass  # Checked by _state_problems.
+            elif _is_self(node.value) and node.attr in settings:
+                if isinstance(node.ctx, ast.Store | ast.Del):
+                    problems.append(
+                        f"Assigning self.{node.attr} is not allowed: settings are "
+                        "read-only."
+                    )
             elif _is_self(node.value):
                 if isinstance(node.ctx, ast.Store | ast.Del):
                     problems.append(
@@ -144,6 +153,7 @@ def check_implementation(
                 isinstance(node.value, ast.Attribute)
                 and _is_self(node.value.value)
                 and node.value.attr in deps
+                and node.value.attr not in map_aliases
                 and node.attr not in deps[node.value.attr]
             ):
                 problems.append(

@@ -13,6 +13,7 @@ features it exercises. Each example is a regular project directory plus an
 | [v0.0.4-password-checker](v0.0.4-password-checker) | Layer 4 | LLM compilation of a three-component chain | OpenAI |
 | [v0.0.5-money](v0.0.5-money) | Layer 5 | Dataclasses (fields, factory, methods) and `List[String]` | OpenAI |
 | [v0.0.6-cart](v0.0.6-cart) | Layer 6 | Component state, `uses`, `Map[String, Cart]` | OpenAI |
+| [v0.0.7-checkout](v0.0.7-checkout) | Layer 7 | Interface, settings, composition (`bind`, `instance`) | OpenAI |
 
 ## Open an example in the IDE
 

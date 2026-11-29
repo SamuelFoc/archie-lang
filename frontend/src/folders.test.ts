@@ -10,8 +10,10 @@ const project = (folders: string[], items: Record<string, string>): Project => (
   entry_method: "run",
   folders,
   dataclasses: [],
+  interfaces: [],
+  composition: { instances: [], bindings: [] },
   components: Object.entries(items).map(([id, folder]) => ({
-    id, name: id, description: "", folder, dependencies: [], state: [], methods: [],
+    id, name: id, description: "", folder, implements: [], dependencies: [], settings: [], state: [], methods: [],
   })),
 });
 const folderOf = (p: Project) => Object.fromEntries(p.components.map((c) => [c.id, c.folder]));

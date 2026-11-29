@@ -120,8 +120,27 @@ class Method(SourceModel):
 
 
 class Dependency(SourceModel):
+    """A local alias for something the component requires.
+
+    `target` is a component ID (its default instance), a named instance ID,
+    an interface ID (resolved through the composition's bindings) or
+    `Map[String, <interface id>]` (a map binding).
+    """
+
     name: Identifier
-    component_id: ComponentId
+    target: str = Field(
+        strict=True,
+        pattern=r"^(Map\[String, ?[a-z][a-z0-9-_]*\]|[a-z][a-z0-9]*([-_][a-z0-9]+)*)$",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_legacy_component_id(cls, data):
+        # Before Layer 7 the target was called "component_id".
+        if isinstance(data, dict) and "component_id" in data and "target" not in data:
+            data = {**data, "target": data["component_id"]}
+            del data["component_id"]
+        return data
 
 
 class StateField(SourceModel):
@@ -143,12 +162,31 @@ class StateField(SourceModel):
         return self
 
 
+class SettingField(SourceModel):
+    """A read-only setting with a literal default; a composition instance may
+    override it (`instance x = Component(name=value)`)."""
+
+    name: Identifier
+    type: TypeRef
+    default: str = Field(default="", strict=True)
+    description: DescriptionText = ""
+
+    @model_validator(mode="after")
+    def validate_type(self) -> "SettingField":
+        if self.type == ArchieType.VOID:
+            raise ValueError("Void is not a valid setting type")
+        return self
+
+
 class Component(SourceModel):
     id: ComponentId
     name: Identifier
     description: DescriptionText = ""
     folder: FolderPath = ""
+    # Interfaces this component implements (by ID): `component X: Iface`.
+    implements: list[ComponentId] = Field(default_factory=list, strict=True)
     dependencies: list[Dependency] = Field(default_factory=list, strict=True)
+    settings: list[SettingField] = Field(default_factory=list, strict=True)
     state: list[StateField] = Field(default_factory=list, strict=True)
     methods: list[Method] = Field(default_factory=list, strict=True)
 
@@ -157,17 +195,22 @@ class Component(SourceModel):
         aliases = [d.name for d in self.dependencies]
         methods = [m.name for m in self.methods]
         state = [f.name for f in self.state]
+        settings = [f.name for f in self.settings]
         _require_unique(aliases, "dependency alias")
         _require_unique(methods, "method name")
         _require_unique(state, "state name")
-        collisions = (
-            (set(aliases) & set(methods))
-            | (set(state) & set(methods))
-            | (set(state) & set(aliases))
-        )
+        _require_unique(settings, "setting name")
+        _require_unique(self.implements, "implemented interface")
+        groups = [set(aliases), set(methods), set(state), set(settings)]
+        collisions = {
+            name
+            for i, a in enumerate(groups)
+            for b in groups[i + 1 :]
+            for name in a & b
+        }
         if collisions:
             raise ValueError(
-                f"Dependency/state/method name collision: {sorted(collisions)}"
+                f"Dependency/setting/state/method name collision: {sorted(collisions)}"
             )
         return self
 
@@ -226,6 +269,61 @@ class Dataclass(SourceModel):
         return self
 
 
+class Interface(SourceModel):
+    """A named set of public method contracts that components implement."""
+
+    id: ComponentId
+    name: Identifier
+    description: DescriptionText = ""
+    folder: FolderPath = ""
+    methods: list[Method] = Field(default_factory=list, strict=True)
+
+    @model_validator(mode="after")
+    def validate_methods(self) -> "Interface":
+        _require_unique([m.name for m in self.methods], "method name")
+        return self
+
+
+class Instance(SourceModel):
+    """A separately configured instance of a component:
+    `instance userCache = Cache(maxSize=100)`."""
+
+    id: ComponentId
+    name: Identifier
+    component: ComponentId
+    # Setting name -> Python-style literal overriding the default.
+    settings: dict[str, str] = Field(default_factory=dict, strict=True)
+
+
+class Binding(SourceModel):
+    """Which concrete instance(s) fill a required interface.
+
+    `type` is an interface ID (`target`: a component or instance ID) or
+    `Map[String, <interface id>]` (`targets`: key -> component or instance ID).
+    """
+
+    type: str = Field(strict=True)
+    target: str | None = None
+    targets: dict[str, str] | None = None
+
+    @model_validator(mode="after")
+    def validate_shape(self) -> "Binding":
+        if (self.target is None) == (self.targets is None):
+            raise ValueError("A binding has either a target or targets")
+        return self
+
+
+class Composition(SourceModel):
+    """How the program is assembled: bindings and named instances.
+
+    Stored in `composition.json`; optional (empty means: every required
+    component is its default instance).
+    """
+
+    instances: list[Instance] = Field(default_factory=list, strict=True)
+    bindings: list[Binding] = Field(default_factory=list, strict=True)
+
+
 class ProjectManifest(SourceModel):
     schema_version: Literal[1]
     name: NonBlankText
@@ -248,6 +346,8 @@ class Project(ProjectManifest):
 
     components: list[Component] = Field(strict=True)
     dataclasses: list[Dataclass] = Field(default_factory=list, strict=True)
+    interfaces: list[Interface] = Field(default_factory=list, strict=True)
+    composition: Composition = Field(default_factory=Composition)
 
 
 def _require_unique(names: list[str], label: str) -> None:

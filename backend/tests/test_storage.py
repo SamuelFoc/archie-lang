@@ -30,7 +30,7 @@ def test_load_components():
     application = components["application"]
     greeter = components["greeter"]
 
-    assert application.dependencies[0].component_id == greeter.id
+    assert application.dependencies[0].target == greeter.id
     assert application.methods[0].name == "run"
     assert greeter.methods[0].name == "greet"
 

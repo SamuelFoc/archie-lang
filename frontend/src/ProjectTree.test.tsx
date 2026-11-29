@@ -8,8 +8,10 @@ import type { Project } from "./api/types";
 const project: Project = {
   schema_version: 1, name: "P", root_component: "app", entry_method: "run",
   folders: ["billing"],
+  interfaces: [],
+  composition: { instances: [], bindings: [] },
   components: [
-    { id: "app", name: "Application", description: "", folder: "", dependencies: [], state: [], methods: [] },
+    { id: "app", name: "Application", description: "", folder: "", implements: [], dependencies: [], settings: [], state: [], methods: [] },
   ],
   dataclasses: [
     { id: "money", name: "Money", description: "", folder: "billing", fields: [], factories: [], methods: [] },

@@ -10,7 +10,9 @@ const component = (id: string, name: string, deps: Component["dependencies"] = [
   name,
   description: "",
   folder: "",
+  implements: [],
   dependencies: deps,
+  settings: [],
   state: [],
   methods: [],
 });
@@ -29,13 +31,13 @@ describe("Dependencies", () => {
     await user.keyboard("{Enter}");
 
     // Name derived from the component when none was typed.
-    expect(onChange).toHaveBeenLastCalledWith([{ name: "greeter", component_id: "greeter" }]);
+    expect(onChange).toHaveBeenLastCalledWith([{ name: "greeter", target: "greeter" }]);
   });
 
   it("keeps a name typed before choosing the component", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const app = component("application", "Application", [{ name: "a", component_id: "greeter" }]);
+    const app = component("application", "Application", [{ name: "a", target: "greeter" }]);
     render(
       <Dependencies component={app} components={[app, component("greeter", "Greeter")]}
         onChange={onChange} onNavigate={() => {}} />,
@@ -46,8 +48,8 @@ describe("Dependencies", () => {
     await user.tab();
 
     expect(onChange).toHaveBeenLastCalledWith([
-      { name: "a", component_id: "greeter" },
-      { name: "second", component_id: "greeter" },
+      { name: "a", target: "greeter" },
+      { name: "second", target: "greeter" },
     ]);
   });
 
@@ -62,8 +64,8 @@ describe("Dependencies", () => {
   it("navigates into a dependency and flags missing ones", async () => {
     const onNavigate = vi.fn();
     const app = component("application", "Application", [
-      { name: "greeter", component_id: "greeter" },
-      { name: "ghost", component_id: "ghost" },
+      { name: "greeter", target: "greeter" },
+      { name: "ghost", target: "ghost" },
     ]);
     render(
       <Dependencies component={app} components={[app, component("greeter", "Greeter")]}
@@ -95,7 +97,7 @@ describe("Dependencies", () => {
   it("chooses the dependency target by typing with suggestions", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const app = component("application", "Application", [{ name: "dep", component_id: "greeter" }]);
+    const app = component("application", "Application", [{ name: "dep", target: "greeter" }]);
     const all = [app, component("greeter", "Greeter"), component("word-counter", "WordCounter"),
       component("counter-ui", "UiCounter")];
     render(<Dependencies component={app} components={all} onChange={onChange} onNavigate={() => {}} />);
@@ -110,13 +112,13 @@ describe("Dependencies", () => {
     expect(options).toEqual(["WordCounter", "UiCounter"]);
 
     await user.keyboard("{ArrowDown}{Enter}");
-    expect(onChange).toHaveBeenLastCalledWith([{ name: "dep", component_id: "counter-ui" }]);
+    expect(onChange).toHaveBeenLastCalledWith([{ name: "dep", target: "counter-ui" }]);
   });
 
   it("reverts unmatched text on blur and never stores it", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const app = component("application", "Application", [{ name: "dep", component_id: "greeter" }]);
+    const app = component("application", "Application", [{ name: "dep", target: "greeter" }]);
     render(<Dependencies component={app} components={[app, component("greeter", "Greeter")]}
       onChange={onChange} onNavigate={() => {}} />);
 

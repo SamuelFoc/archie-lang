@@ -930,13 +930,13 @@ components declaratively.
 Interfaces:
 
 - Named sets of public method contracts.
-- Components declare the interfaces they implement.
+- Components declare the interfaces they implement: `component X: Iface`.
 - Dependencies may target an interface instead of a component.
 
-Configuration:
+Settings (the configuration of a component):
 
-- An optional `config` section on components: typed values with defaults
-  and descriptions.
+- `setting name: Type = default` lines on components: read-only typed values
+  with literal defaults and descriptions.
 
 Bindings (the composition root):
 

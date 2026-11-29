@@ -12,6 +12,7 @@ from archie.core.diagnostics import Diagnostic
 from archie.core.graph import DependencyGraph
 from archie.core.literals import LiteralError
 from archie.core.literals import check_literal
+from archie.core.models import Component
 from archie.core.models import Method
 from archie.core.models import Project
 from archie.core.models import Visibility
@@ -31,7 +32,10 @@ def validate_project(project: Project) -> list[Diagnostic]:
     names = {c.id: c.name for c in project.components}
 
     for component_id, count in Counter(
-        [c.id for c in project.components] + [d.id for d in project.dataclasses]
+        [c.id for c in project.components]
+        + [d.id for d in project.dataclasses]
+        + [i.id for i in project.interfaces]
+        + [i.id for i in project.composition.instances]
     ).items():
         if count > 1:
             error(
@@ -42,18 +46,25 @@ def validate_project(project: Project) -> list[Diagnostic]:
 
     # Component and dataclass names share one namespace with built-in types.
     seen_names: set[str] = {*PRIMITIVES, "List"}
-    for item in [*project.components, *project.dataclasses]:
+    for item in [
+        *project.components,
+        *project.dataclasses,
+        *project.interfaces,
+        *project.composition.instances,
+    ]:
         if item.name in seen_names:
             error(
                 "duplicate_component_name",
                 f"Name {item.name!r} is already used by another component, "
-                "dataclass or built-in type.",
+                "dataclass, interface, instance or built-in type.",
                 component_id=item.id,
             )
         seen_names.add(item.name)
 
     _validate_dataclasses(project, error)
     _validate_state(project, error)
+    _validate_interfaces(project, error)
+    _validate_composition(project, error)
 
     for component in project.components:
         if not component.description.strip():
@@ -74,12 +85,15 @@ def validate_project(project: Project) -> list[Diagnostic]:
 
     graph = DependencyGraph(project)
     for edge in graph.missing:
-        error(
-            "missing_dependency",
-            f"{names[edge.consumer]}.{edge.alias} refers to unknown component "
-            f"{edge.dependency!r}.",
-            component_id=edge.consumer,
-        )
+        code, reason = graph.problems[(edge.consumer, edge.alias)]
+        if code == "missing_dependency" and not reason.startswith("unknown interface"):
+            message = (
+                f"{names[edge.consumer]}.{edge.alias} refers to unknown component "
+                f"{edge.dependency!r}."
+            )
+        else:
+            message = f"{names[edge.consumer]}.{edge.alias}: {reason}."
+        error(code, message, component_id=edge.consumer)
     for cycle in graph.cycles():
         path = " → ".join(names.get(i, i) for i in cycle)
         message = (
@@ -130,6 +144,13 @@ def _type_uses(project: Project):
     for c in project.components:
         for f in c.state:
             yield c.id, None, f"{c.name} state {f.name}", f.type
+        for f in c.settings:
+            yield c.id, None, f"{c.name} setting {f.name}", f.type
+    for i in project.interfaces:
+        for m in i.methods:
+            yield i.id, m.name, f"{i.name}.{m.name} return type", m.returns
+            for p in m.parameters:
+                yield i.id, m.name, f"{i.name}.{m.name}({p.name})", p.type
 
 
 def _validate_dataclasses(project: Project, error) -> None:
@@ -140,7 +161,13 @@ def _validate_dataclasses(project: Project, error) -> None:
         for ref in dataclass_ids(type_ref):
             if ref in known:
                 continue
-            hint = " Components are not value types." if ref in component_ids else ""
+            hint = (
+                " Components are not value types."
+                if ref in component_ids
+                else " Interfaces are not value types."
+                if ref in {i.id for i in project.interfaces}
+                else ""
+            )
             where = {"component_id": owner_id} | ({"method": method} if method else {})
             error("unknown_type", f"{label} uses unknown type {ref!r}.{hint}", **where)
 
@@ -229,4 +256,173 @@ def _validate_state(project: Project, error) -> None:
                     "no state.",
                     component_id=d.id,
                     method=m.name,
+                )
+
+
+def _signature(method: Method) -> tuple:
+    return (
+        tuple((p.name, p.type) for p in method.parameters),
+        method.returns,
+    )
+
+
+def _validate_interfaces(project: Project, error) -> None:
+    interfaces = {i.id: i for i in project.interfaces}
+    for i in project.interfaces:
+        if not i.description.strip():
+            error(
+                "missing_responsibility",
+                f"Interface {i.name} has no description.",
+                component_id=i.id,
+            )
+        for m in i.methods:
+            if not m.description.strip():
+                error(
+                    "missing_behavior",
+                    f"{i.name}.{m.name} has no behavior description.",
+                    component_id=i.id,
+                    method=m.name,
+                )
+            if m.visibility != Visibility.PUBLIC or m.uses:
+                error(
+                    "invalid_interface_method",
+                    f"{i.name}.{m.name}: interface methods are public and use "
+                    "no state.",
+                    component_id=i.id,
+                    method=m.name,
+                )
+
+    for c in project.components:
+        for interface_id in c.implements:
+            interface = interfaces.get(interface_id)
+            if interface is None:
+                error(
+                    "unknown_interface",
+                    f"{c.name} implements unknown interface {interface_id!r}.",
+                    component_id=c.id,
+                )
+                continue
+            methods = {m.name: m for m in c.methods}
+            for required in interface.methods:
+                own = methods.get(required.name)
+                shape = (
+                    f"{required.name}("
+                    + ", ".join(f"{p.name}: {p.type}" for p in required.parameters)
+                    + f") -> {required.returns}"
+                )
+                if own is None:
+                    problem = f"missing method {shape}"
+                elif own.visibility != Visibility.PUBLIC:
+                    problem = f"{required.name} must be public"
+                elif _signature(own) != _signature(required):
+                    problem = f"{required.name} must have the signature {shape}"
+                else:
+                    continue
+                error(
+                    "interface_mismatch",
+                    f"{c.name} does not implement {interface.name}: {problem}.",
+                    component_id=c.id,
+                )
+
+        for f in c.settings:
+            if any(
+                ref not in {d.id for d in project.dataclasses}
+                for ref in dataclass_ids(f.type)
+            ):
+                continue  # Reported as unknown_type.
+            try:
+                check_literal(f.default, f.type, project.dataclasses)
+            except LiteralError as exc:
+                error(
+                    "invalid_setting",
+                    f"{c.name} setting {f.name}: {exc}.",
+                    component_id=c.id,
+                )
+
+
+def _validate_composition(project: Project, error) -> None:
+    from archie.core.composition import map_interface
+    from archie.core.composition import normalize_binding_type
+
+    components = {c.id: c for c in project.components}
+    interfaces = {i.id: i for i in project.interfaces}
+    instances = {i.id: i for i in project.composition.instances}
+
+    for instance in project.composition.instances:
+        component = components.get(instance.component)
+        if component is None:
+            error(
+                "unknown_component",
+                f"Instance {instance.name} uses unknown component "
+                f"{instance.component!r}.",
+                component_id=instance.id,
+            )
+            continue
+        settings = {f.name: f for f in component.settings}
+        for name, value in instance.settings.items():
+            setting = settings.get(name)
+            if setting is None:
+                error(
+                    "unknown_setting",
+                    f"Instance {instance.name}: {component.name} has no setting "
+                    f"{name!r}.",
+                    component_id=instance.id,
+                )
+                continue
+            try:
+                check_literal(value, setting.type, project.dataclasses)
+            except LiteralError as exc:
+                error(
+                    "invalid_setting",
+                    f"Instance {instance.name} setting {name}: {exc}.",
+                    component_id=instance.id,
+                )
+
+    def implementer(target: str) -> Component | None:
+        if target in components:
+            return components[target]
+        instance = instances.get(target)
+        return components.get(instance.component) if instance else None
+
+    seen: set[str] = set()
+    for binding in project.composition.bindings:
+        kind = normalize_binding_type(binding.type)
+        interface_id = map_interface(kind) or kind
+        interface = interfaces.get(interface_id)
+        if interface is None:
+            error(
+                "invalid_binding",
+                f"Binding for {binding.type!r}: only interfaces and "
+                "Map[String, <interface>] can be bound.",
+            )
+            continue
+        if kind in seen:
+            error("duplicate_binding", f"{binding.type} is bound more than once.")
+        seen.add(kind)
+        is_map = map_interface(kind) is not None
+        if is_map != (binding.targets is not None):
+            error(
+                "invalid_binding",
+                f"Binding for {binding.type}: "
+                + (
+                    "a map binding needs targets." if is_map else "use a single target."
+                ),
+            )
+            continue
+        for target in (
+            [binding.target] if binding.target else list(binding.targets.values())
+        ):
+            component = implementer(target)
+            if component is None:
+                error(
+                    "invalid_binding",
+                    f"Binding for {interface.name}: unknown component or instance "
+                    f"{target!r}.",
+                )
+            elif interface.id not in component.implements:
+                error(
+                    "binding_mismatch",
+                    f"Binding for {interface.name}: {component.name} does not "
+                    f"implement {interface.name}.",
+                    component_id=component.id,
                 )

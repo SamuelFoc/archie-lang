@@ -228,6 +228,40 @@ export interface components {
          * @enum {string}
          */
         ArchieType: "String" | "Integer" | "Float" | "Boolean" | "Void";
+        /**
+         * Binding
+         * @description Which concrete instance(s) fill a required interface.
+         *
+         *     `type` is an interface ID (`target`: a component or instance ID) or
+         *     `Map[String, <interface id>]` (`targets`: key -> component or instance ID).
+         */
+        "Binding-Input": {
+            /** Target */
+            target?: string | null;
+            /** Targets */
+            targets?: {
+                [key: string]: string;
+            } | null;
+            /** Type */
+            type: string;
+        };
+        /**
+         * Binding
+         * @description Which concrete instance(s) fill a required interface.
+         *
+         *     `type` is an interface ID (`target`: a component or instance ID) or
+         *     `Map[String, <interface id>]` (`targets`: key -> component or instance ID).
+         */
+        "Binding-Output": {
+            /** Target */
+            target: string | null;
+            /** Targets */
+            targets: {
+                [key: string]: string;
+            } | null;
+            /** Type */
+            type: string;
+        };
         /** Build */
         Build: {
             manifest: components["schemas"]["BuildManifest"];
@@ -309,10 +343,14 @@ export interface components {
             folder: string;
             /** Id */
             id: string;
+            /** Implements */
+            implements?: string[];
             /** Methods */
             methods?: components["schemas"]["Method-Input"][];
             /** Name */
             name: string;
+            /** Settings */
+            settings?: components["schemas"]["SettingField-Input"][];
             /** State */
             state?: components["schemas"]["StateField-Input"][];
         };
@@ -332,12 +370,42 @@ export interface components {
             folder: string;
             /** Id */
             id: string;
+            /** Implements */
+            implements: string[];
             /** Methods */
             methods: components["schemas"]["Method-Output"][];
             /** Name */
             name: string;
+            /** Settings */
+            settings: components["schemas"]["SettingField-Output"][];
             /** State */
             state: components["schemas"]["StateField-Output"][];
+        };
+        /**
+         * Composition
+         * @description How the program is assembled: bindings and named instances.
+         *
+         *     Stored in `composition.json`; optional (empty means: every required
+         *     component is its default instance).
+         */
+        "Composition-Input": {
+            /** Bindings */
+            bindings?: components["schemas"]["Binding-Input"][];
+            /** Instances */
+            instances?: components["schemas"]["Instance-Input"][];
+        };
+        /**
+         * Composition
+         * @description How the program is assembled: bindings and named instances.
+         *
+         *     Stored in `composition.json`; optional (empty means: every required
+         *     component is its default instance).
+         */
+        "Composition-Output": {
+            /** Bindings */
+            bindings: components["schemas"]["Binding-Output"][];
+            /** Instances */
+            instances: components["schemas"]["Instance-Output"][];
         };
         /** CreateProjectIn */
         CreateProjectIn: {
@@ -441,12 +509,19 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** Dependency */
+        /**
+         * Dependency
+         * @description A local alias for something the component requires.
+         *
+         *     `target` is a component ID (its default instance), a named instance ID,
+         *     an interface ID (resolved through the composition's bindings) or
+         *     `Map[String, <interface id>]` (a map binding).
+         */
         Dependency: {
-            /** Component Id */
-            component_id: string;
             /** Name */
             name: string;
+            /** Target */
+            target: string;
         };
         /**
          * Diagnostic
@@ -513,6 +588,84 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Instance
+         * @description A separately configured instance of a component:
+         *     `instance userCache = Cache(maxSize=100)`.
+         */
+        "Instance-Input": {
+            /** Component */
+            component: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Settings */
+            settings?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * Instance
+         * @description A separately configured instance of a component:
+         *     `instance userCache = Cache(maxSize=100)`.
+         */
+        "Instance-Output": {
+            /** Component */
+            component: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Settings */
+            settings: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * Interface
+         * @description A named set of public method contracts that components implement.
+         */
+        "Interface-Input": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
+            /** Id */
+            id: string;
+            /** Methods */
+            methods?: components["schemas"]["Method-Input"][];
+            /** Name */
+            name: string;
+        };
+        /**
+         * Interface
+         * @description A named set of public method contracts that components implement.
+         */
+        "Interface-Output": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
+            /** Id */
+            id: string;
+            /** Methods */
+            methods: components["schemas"]["Method-Output"][];
+            /** Name */
+            name: string;
         };
         /** JobEventOut */
         JobEventOut: {
@@ -604,12 +757,15 @@ export interface components {
         "Project-Input": {
             /** Components */
             components: components["schemas"]["Component-Input"][];
+            composition?: components["schemas"]["Composition-Input"];
             /** Dataclasses */
             dataclasses?: components["schemas"]["Dataclass-Input"][];
             /** Entry Method */
             entry_method: string;
             /** Folders */
             folders?: string[];
+            /** Interfaces */
+            interfaces?: components["schemas"]["Interface-Input"][];
             /** Name */
             name: string;
             /** Root Component */
@@ -627,12 +783,15 @@ export interface components {
         "Project-Output": {
             /** Components */
             components: components["schemas"]["Component-Output"][];
+            composition: components["schemas"]["Composition-Output"];
             /** Dataclasses */
             dataclasses: components["schemas"]["Dataclass-Output"][];
             /** Entry Method */
             entry_method: string;
             /** Folders */
             folders: string[];
+            /** Interfaces */
+            interfaces: components["schemas"]["Interface-Output"][];
             /** Name */
             name: string;
             /** Root Component */
@@ -711,6 +870,48 @@ export interface components {
             stdout: string;
             /** Value */
             value: unknown;
+        };
+        /**
+         * SettingField
+         * @description A read-only setting with a literal default; a composition instance may
+         *     override it (`instance x = Component(name=value)`).
+         */
+        "SettingField-Input": {
+            /**
+             * Default
+             * @default
+             */
+            default: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
+        /**
+         * SettingField
+         * @description A read-only setting with a literal default; a composition instance may
+         *     override it (`instance x = Component(name=value)`).
+         */
+        "SettingField-Output": {
+            /**
+             * Default
+             * @default
+             */
+            default: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
         };
         /**
          * StateField

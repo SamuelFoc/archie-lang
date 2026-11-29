@@ -1,0 +1,15 @@
+{
+    "id": "checkout",
+    "name": "Checkout",
+    "description": "Compute what the customer pays.",
+    "dependencies": [{"name": "discounts", "target": "discount-policy"}],
+    "settings": [{"name": "taxPercent", "type": "Integer", "default": "21", "description": "Sales tax in percent."}],
+    "methods": [
+        {
+            "name": "total",
+            "parameters": [{"name": "order", "type": "order"}],
+            "returns": "Float",
+            "description": "Subtract discounts.discount for the order from its subtotal, then add taxPercent % tax. Round to 2 decimals."
+        }
+    ]
+}

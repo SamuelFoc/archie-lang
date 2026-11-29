@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import type { Dataclass, StateField } from "./api/types";
+import type { Dataclass, SettingField, StateField } from "./api/types";
 import { SuggestInput } from "./ComponentPicker";
 import { DraftInput, focusLater } from "./Methods";
 import { highlightType, typeOptions } from "./typeOptions";
@@ -11,38 +11,94 @@ interface StateProps {
   onChange: (state: StateField[]) => void;
 }
 
-/**
- * `state name: Type = initial` lines. Initial values are Python-style
- * literals, checked by the backend.
- */
+/** `state name: Type = initial` lines (remembered between calls). */
 export function State({ state, dataclasses, onChange }: StateProps) {
+  return (
+    <ValueDeclarations
+      keyword="state"
+      title="Remembered between calls. One shared instance per program; values are replaced, never changed in place."
+      fields={state.map((f) => ({ ...f, value: f.initial }))}
+      dataclasses={dataclasses}
+      newValue={{ type: "Integer", value: "0" }}
+      onChange={(fields) =>
+        onChange(fields.map(({ value, ...f }) => ({ ...f, initial: value })))
+      }
+    />
+  );
+}
+
+interface SettingsProps {
+  settings: SettingField[];
+  dataclasses: Dataclass[];
+  onChange: (settings: SettingField[]) => void;
+}
+
+/** `setting name: Type = default` lines (read-only; the composition may override). */
+export function Settings({ settings, dataclasses, onChange }: SettingsProps) {
+  return (
+    <ValueDeclarations
+      keyword="setting"
+      title="Read-only. The composition may override the default: instance x = Component(name=value)."
+      fields={settings.map((f) => ({ ...f, value: f.default }))}
+      dataclasses={dataclasses}
+      newValue={{ type: "Integer", value: "0" }}
+      onChange={(fields) =>
+        onChange(fields.map(({ value, ...f }) => ({ ...f, default: value })))
+      }
+    />
+  );
+}
+
+interface Declared {
+  name: string;
+  type: string;
+  value: string;
+  description: string;
+}
+
+interface ValueDeclarationsProps {
+  keyword: "state" | "setting";
+  title: string;
+  fields: Declared[];
+  dataclasses: Dataclass[];
+  newValue: { type: string; value: string };
+  onChange: (fields: Declared[]) => void;
+}
+
+/** Shared editor for `<keyword> name: Type = literal` lines. */
+function ValueDeclarations({
+  keyword,
+  title,
+  fields: state,
+  dataclasses,
+  newValue,
+  onChange,
+}: ValueDeclarationsProps) {
+  const label = keyword === "state" ? "State" : "Setting";
   const sectionRef = useRef<HTMLElement>(null);
   const options = typeOptions(dataclasses, { allowVoid: false });
-  const update = (index: number, field: StateField) =>
+  const update = (index: number, field: Declared) =>
     onChange(state.map((f, i) => (i === index ? field : f)));
 
   const add = (name: string) => {
-    onChange([...state, { name, type: "Integer", initial: "0", description: "" }]);
-    focusLater(sectionRef.current, `[data-state="${state.length}"] [aria-label="State type"]`);
+    onChange([...state, { name, ...newValue, description: "" }]);
+    focusLater(sectionRef.current, `[data-state="${state.length}"] [aria-label="${label} type"]`);
   };
 
   return (
-    <section className="class-section" aria-label="State" ref={sectionRef}>
+    <section className="class-section" aria-label={label} ref={sectionRef}>
       {state.map((field, index) => (
         <div className="decl" key={index} data-state={index}>
-          <span
-            className="decl-keyword"
-            title="Remembered between calls. One shared instance per program; values are replaced, never changed in place."
-          >
-            state
+          <span className="decl-keyword" title={title}>
+            {keyword}
           </span>
           <input
-            aria-label="State name"
+            aria-label={`${label} name`}
             className="code-input var-name"
             value={field.name}
             style={{ width: `${Math.max(field.name.length, 1) + 0.3}ch` }}
             spellCheck={false}
-            title="Clear the name to remove this state"
+            title={`Clear the name to remove this ${keyword}`}
             onChange={(e) => update(index, { ...field, name: e.target.value })}
             onBlur={() => {
               if (!field.name.trim()) onChange(state.filter((_, i) => i !== index));
@@ -50,7 +106,7 @@ export function State({ state, dataclasses, onChange }: StateProps) {
           />
           <span className="punct colon">:</span>
           <SuggestInput
-            label="State type"
+            label={`${label} type`}
             className="type"
             minSize={1}
             value={field.type}
@@ -60,20 +116,25 @@ export function State({ state, dataclasses, onChange }: StateProps) {
           />
           <span className="punct assign">=</span>
           <input
-            aria-label="Initial value"
+            aria-label={keyword === "state" ? "Initial value" : "Default value"}
             className="code-input literal"
-            value={field.initial}
+            value={field.value}
             placeholder="value"
-            style={{ width: `${Math.max(field.initial.length, 5) + 0.3}ch` }}
+            style={{ width: `${Math.max(field.value.length, 5) + 0.3}ch` }}
             spellCheck={false}
             title='A literal: 0, "text", True, [], {}, Cart(items=[], total=0.0)'
-            onChange={(e) => update(index, { ...field, initial: e.target.value })}
+            onChange={(e) => update(index, { ...field, value: e.target.value })}
           />
         </div>
       ))}
       <div className="decl draft">
-        <span className="decl-keyword">state</span>
-        <DraftInput label="New state name" placeholder="name" className="var-name" onCommit={add} />
+        <span className="decl-keyword">{keyword}</span>
+        <DraftInput
+          label={`New ${keyword} name`}
+          placeholder="name"
+          className="var-name"
+          onCommit={add}
+        />
       </div>
     </section>
   );

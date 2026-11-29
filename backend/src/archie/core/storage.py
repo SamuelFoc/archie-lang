@@ -2,13 +2,17 @@ import os
 from pathlib import Path
 
 from archie.core.models import Component
+from archie.core.models import Composition
 from archie.core.models import Dataclass
+from archie.core.models import Interface
 from archie.core.models import Project
 from archie.core.models import ProjectManifest
 
 MANIFEST_FILE = "archie.json"
 COMPONENTS_DIR = "components"
 DATACLASSES_DIR = "dataclasses"
+INTERFACES_DIR = "interfaces"
+COMPOSITION_FILE = "composition.json"
 
 
 def _write_atomic(path: Path, text: str) -> None:
@@ -42,18 +46,42 @@ class ProjectStorage:
             for file in sorted(dataclasses_path.glob("*.json"))
         ]  # The directory is optional: projects before Layer 5 have none.
 
+        interfaces = [
+            Interface.model_validate_json(file.read_text(encoding="utf-8"))
+            for file in sorted((path / INTERFACES_DIR).glob("*.json"))
+        ]
+        composition_file = path / COMPOSITION_FILE
+        composition = (
+            Composition.model_validate_json(
+                composition_file.read_text(encoding="utf-8")
+            )
+            if composition_file.is_file()
+            else Composition()
+        )
+
         return Project(
-            **manifest.model_dump(), components=components, dataclasses=dataclasses
+            **manifest.model_dump(),
+            components=components,
+            dataclasses=dataclasses,
+            interfaces=interfaces,
+            composition=composition,
         )
 
     def save(self, project: Project, path: Path) -> None:
-        ids = [c.id for c in project.components] + [d.id for d in project.dataclasses]
+        ids = (
+            [c.id for c in project.components]
+            + [d.id for d in project.dataclasses]
+            + [i.id for i in project.interfaces]
+            + [i.id for i in project.composition.instances]
+        )
 
         if len(ids) != len(set(ids)):
-            raise ValueError("Duplicate component or dataclass IDs")
+            raise ValueError("Duplicate IDs")
 
         manifest = ProjectManifest.model_validate(
-            project.model_dump(exclude={"components", "dataclasses"})
+            project.model_dump(
+                exclude={"components", "dataclasses", "interfaces", "composition"}
+            )
         )
 
         components_path = path / COMPONENTS_DIR
@@ -62,13 +90,23 @@ class ProjectStorage:
         _write_atomic(path / MANIFEST_FILE, manifest.model_dump_json(indent=2) + "\n")
 
         self._save_all(components_path, project.components)
-        dataclasses_path = path / DATACLASSES_DIR
-        if project.dataclasses or dataclasses_path.is_dir():
-            dataclasses_path.mkdir(exist_ok=True)
-            self._save_all(dataclasses_path, project.dataclasses)
+        for directory, items in [
+            (path / DATACLASSES_DIR, project.dataclasses),
+            (path / INTERFACES_DIR, project.interfaces),
+        ]:
+            if items or directory.is_dir():
+                directory.mkdir(exist_ok=True)
+                self._save_all(directory, items)
+        composition_file = path / COMPOSITION_FILE
+        if project.composition != Composition():
+            _write_atomic(
+                composition_file, project.composition.model_dump_json(indent=2) + "\n"
+            )
+        elif composition_file.is_file():
+            composition_file.unlink()  # Empty composition: no file.
 
     @staticmethod
-    def _save_all(directory: Path, items: list[Component] | list[Dataclass]) -> None:
+    def _save_all(directory: Path, items: list) -> None:
         """One file per item; files of removed items are deleted."""
         expected_files = set()
         for item in items:

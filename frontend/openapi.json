@@ -12,6 +12,88 @@
         "title": "ArchieType",
         "type": "string"
       },
+      "Binding-Input": {
+        "additionalProperties": false,
+        "description": "Which concrete instance(s) fill a required interface.\n\n`type` is an interface ID (`target`: a component or instance ID) or\n`Map[String, <interface id>]` (`targets`: key -> component or instance ID).",
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "targets": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targets"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "Binding",
+        "type": "object"
+      },
+      "Binding-Output": {
+        "additionalProperties": false,
+        "description": "Which concrete instance(s) fill a required interface.\n\n`type` is an interface ID (`target`: a component or instance ID) or\n`Map[String, <interface id>]` (`targets`: key -> component or instance ID).",
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "targets": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Targets"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "target",
+          "targets"
+        ],
+        "title": "Binding",
+        "type": "object"
+      },
       "Build": {
         "properties": {
           "manifest": {
@@ -228,6 +310,14 @@
             "title": "Id",
             "type": "string"
           },
+          "implements": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+              "type": "string"
+            },
+            "title": "Implements",
+            "type": "array"
+          },
           "methods": {
             "items": {
               "$ref": "#/components/schemas/Method-Input"
@@ -239,6 +329,13 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
             "type": "string"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingField-Input"
+            },
+            "title": "Settings",
+            "type": "array"
           },
           "state": {
             "items": {
@@ -282,6 +379,14 @@
             "title": "Id",
             "type": "string"
           },
+          "implements": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+              "type": "string"
+            },
+            "title": "Implements",
+            "type": "array"
+          },
           "methods": {
             "items": {
               "$ref": "#/components/schemas/Method-Output"
@@ -293,6 +398,13 @@
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
             "type": "string"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingField-Output"
+            },
+            "title": "Settings",
+            "type": "array"
           },
           "state": {
             "items": {
@@ -307,11 +419,61 @@
           "name",
           "description",
           "folder",
+          "implements",
           "dependencies",
+          "settings",
           "state",
           "methods"
         ],
         "title": "Component",
+        "type": "object"
+      },
+      "Composition-Input": {
+        "additionalProperties": false,
+        "description": "How the program is assembled: bindings and named instances.\n\nStored in `composition.json`; optional (empty means: every required\ncomponent is its default instance).",
+        "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/Binding-Input"
+            },
+            "title": "Bindings",
+            "type": "array"
+          },
+          "instances": {
+            "items": {
+              "$ref": "#/components/schemas/Instance-Input"
+            },
+            "title": "Instances",
+            "type": "array"
+          }
+        },
+        "title": "Composition",
+        "type": "object"
+      },
+      "Composition-Output": {
+        "additionalProperties": false,
+        "description": "How the program is assembled: bindings and named instances.\n\nStored in `composition.json`; optional (empty means: every required\ncomponent is its default instance).",
+        "properties": {
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/Binding-Output"
+            },
+            "title": "Bindings",
+            "type": "array"
+          },
+          "instances": {
+            "items": {
+              "$ref": "#/components/schemas/Instance-Output"
+            },
+            "title": "Instances",
+            "type": "array"
+          }
+        },
+        "required": [
+          "instances",
+          "bindings"
+        ],
+        "title": "Composition",
         "type": "object"
       },
       "CreateProjectIn": {
@@ -524,21 +686,22 @@
       },
       "Dependency": {
         "additionalProperties": false,
+        "description": "A local alias for something the component requires.\n\n`target` is a component ID (its default instance), a named instance ID,\nan interface ID (resolved through the composition's bindings) or\n`Map[String, <interface id>]` (a map binding).",
         "properties": {
-          "component_id": {
-            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
-            "title": "Component Id",
-            "type": "string"
-          },
           "name": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
+            "type": "string"
+          },
+          "target": {
+            "pattern": "^(Map\\[String, ?[a-z][a-z0-9-_]*\\]|[a-z][a-z0-9]*([-_][a-z0-9]+)*)$",
+            "title": "Target",
             "type": "string"
           }
         },
         "required": [
           "name",
-          "component_id"
+          "target"
         ],
         "title": "Dependency",
         "type": "object"
@@ -741,6 +904,162 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Instance-Input": {
+        "additionalProperties": false,
+        "description": "A separately configured instance of a component:\n`instance userCache = Cache(maxSize=100)`.",
+        "properties": {
+          "component": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Component",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Settings",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "component"
+        ],
+        "title": "Instance",
+        "type": "object"
+      },
+      "Instance-Output": {
+        "additionalProperties": false,
+        "description": "A separately configured instance of a component:\n`instance userCache = Cache(maxSize=100)`.",
+        "properties": {
+          "component": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Component",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Settings",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "component",
+          "settings"
+        ],
+        "title": "Instance",
+        "type": "object"
+      },
+      "Interface-Input": {
+        "additionalProperties": false,
+        "description": "A named set of public method contracts that components implement.",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "folder": {
+            "default": "",
+            "maxLength": 200,
+            "pattern": "^([A-Za-z0-9_ -]+(/[A-Za-z0-9_ -]+)*)?$",
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/Method-Input"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Interface",
+        "type": "object"
+      },
+      "Interface-Output": {
+        "additionalProperties": false,
+        "description": "A named set of public method contracts that components implement.",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "folder": {
+            "default": "",
+            "maxLength": 200,
+            "pattern": "^([A-Za-z0-9_ -]+(/[A-Za-z0-9_ -]+)*)?$",
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/Method-Output"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "folder",
+          "methods"
+        ],
+        "title": "Interface",
         "type": "object"
       },
       "JobEventOut": {
@@ -970,6 +1289,9 @@
             "title": "Components",
             "type": "array"
           },
+          "composition": {
+            "$ref": "#/components/schemas/Composition-Input"
+          },
           "dataclasses": {
             "items": {
               "$ref": "#/components/schemas/Dataclass-Input"
@@ -989,6 +1311,13 @@
               "type": "string"
             },
             "title": "Folders",
+            "type": "array"
+          },
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/Interface-Input"
+            },
+            "title": "Interfaces",
             "type": "array"
           },
           "name": {
@@ -1027,6 +1356,9 @@
             "title": "Components",
             "type": "array"
           },
+          "composition": {
+            "$ref": "#/components/schemas/Composition-Output"
+          },
           "dataclasses": {
             "items": {
               "$ref": "#/components/schemas/Dataclass-Output"
@@ -1046,6 +1378,13 @@
               "type": "string"
             },
             "title": "Folders",
+            "type": "array"
+          },
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/Interface-Output"
+            },
+            "title": "Interfaces",
             "type": "array"
           },
           "name": {
@@ -1070,7 +1409,9 @@
           "entry_method",
           "folders",
           "components",
-          "dataclasses"
+          "dataclasses",
+          "interfaces",
+          "composition"
         ],
         "title": "Project",
         "type": "object"
@@ -1257,6 +1598,70 @@
         "title": "RunResult",
         "type": "object"
       },
+      "SettingField-Input": {
+        "additionalProperties": false,
+        "description": "A read-only setting with a literal default; a composition instance may\noverride it (`instance x = Component(name=value)`).",
+        "properties": {
+          "default": {
+            "default": "",
+            "title": "Default",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "SettingField",
+        "type": "object"
+      },
+      "SettingField-Output": {
+        "additionalProperties": false,
+        "description": "A read-only setting with a literal default; a composition instance may\noverride it (`instance x = Component(name=value)`).",
+        "properties": {
+          "default": {
+            "default": "",
+            "title": "Default",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "default",
+          "description"
+        ],
+        "title": "SettingField",
+        "type": "object"
+      },
       "StateField-Input": {
         "additionalProperties": false,
         "description": "Component state: a typed, immutable value with a literal initial value.\n\n`initial` is a Python-style literal (e.g. `0.0`, `[]`, `{}`,\n`Cart(items=[], total=0.0)`); it is checked against `type` when building.",
@@ -1437,7 +1842,7 @@
   },
   "info": {
     "title": "Archie",
-    "version": "0.0.5"
+    "version": "0.0.7"
   },
   "openapi": "3.1.0",
   "paths": {

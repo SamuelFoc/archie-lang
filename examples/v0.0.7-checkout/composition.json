@@ -1,0 +1,8 @@
+{
+    "instances": [
+        {"id": "summer-sale", "name": "summerSale", "component": "percent-discount", "settings": {"percent": "20"}}
+    ],
+    "bindings": [
+        {"type": "discount-policy", "target": "summer-sale"}
+    ]
+}

@@ -1,7 +1,8 @@
 """Dependency graph derived from component declarations.
 
-Edges point from consumer to dependency. Unknown component IDs are reported
-as missing references and excluded from traversal.
+Edges point from consumer to dependency component, after resolving
+instances and interface bindings (see archie.core.composition). Targets that
+cannot be resolved are reported as missing and excluded from traversal.
 """
 
 from dataclasses import dataclass
@@ -19,14 +20,30 @@ class Edge:
 class DependencyGraph:
     def __init__(self, project: Project) -> None:
         self.project = project
+        from archie.core.composition import ResolutionError
+        from archie.core.composition import Resolver
+
         self.ids: list[str] = [c.id for c in project.components]
-        known = set(self.ids)
         self.edges: list[Edge] = []
         self.missing: list[Edge] = []
+        # Why each missing edge is missing: (consumer, alias) -> (code, message).
+        self.problems: dict[tuple[str, str], tuple[str, str]] = {}
+        resolver = Resolver(project)
         for component in project.components:
             for dep in component.dependencies:
-                edge = Edge(component.id, dep.name, dep.component_id)
-                (self.edges if dep.component_id in known else self.missing).append(edge)
+                try:
+                    resolved = resolver.resolve(dep.target)
+                except ResolutionError as exc:
+                    self.missing.append(Edge(component.id, dep.name, dep.target))
+                    self.problems[(component.id, dep.name)] = (exc.code, str(exc))
+                    continue
+                # Edges between components: instances share their component's
+                # dependencies, so cycles and reachability are per component.
+                targets = dict.fromkeys(
+                    resolver.node(n).component.id for n in resolved.all_nodes
+                )
+                for target in targets:
+                    self.edges.append(Edge(component.id, dep.name, target))
 
     def direct(self, component_id: str) -> list[Edge]:
         return [e for e in self.edges if e.consumer == component_id]

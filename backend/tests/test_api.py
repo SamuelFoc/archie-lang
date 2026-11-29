@@ -43,7 +43,9 @@ def test_create_project_initializes_application(client, tmp_path):
             "name": "Application",
             "description": "",
             "folder": "",
+            "implements": [],
             "dependencies": [],
+            "settings": [],
             "state": [],
             "methods": [],
         }

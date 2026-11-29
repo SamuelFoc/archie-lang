@@ -1,0 +1,13 @@
+{
+    "id": "discount-policy",
+    "name": "DiscountPolicy",
+    "description": "Decide how much to take off an order.",
+    "methods": [
+        {
+            "name": "discount",
+            "parameters": [{"name": "order", "type": "order"}],
+            "returns": "Float",
+            "description": "Return the amount to subtract from the order's subtotal; never more than the subtotal."
+        }
+    ]
+}

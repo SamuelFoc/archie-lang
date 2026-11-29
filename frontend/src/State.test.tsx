@@ -31,7 +31,9 @@ const counter: Component = {
   name: "Counter",
   description: "Counts.",
   folder: "",
+  implements: [],
   dependencies: [],
+  settings: [],
   state: [],
   methods: [
     { name: "increment", description: "Add one.", parameters: [], returns: "Void",

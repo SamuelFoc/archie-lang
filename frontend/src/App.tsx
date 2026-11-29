@@ -11,8 +11,11 @@ import { ComponentEditor } from "./ComponentEditor";
 import { BuildFiles } from "./BuildFiles";
 import { CodeViewer } from "./CodeViewer";
 import { DataclassEditor } from "./DataclassEditor";
-import { ProjectTree } from "./ProjectTree";
+import { CompositionEditor } from "./CompositionEditor";
+import { InterfaceEditor } from "./InterfaceEditor";
+import { COMPOSITION_ID, ProjectTree } from "./ProjectTree";
 import { SettingsMenu } from "./SettingsMenu";
+import { suggestId } from "./ids";
 import { SidebarResizer, useSidebarWidth } from "./SidebarResizer";
 import { DependencyGraph } from "./DependencyGraph";
 import type {
@@ -20,6 +23,7 @@ import type {
   Component,
   Dataclass,
   Graph,
+  Interface,
   Project,
   ProjectSummary,
   Providers,
@@ -37,20 +41,6 @@ function toNotice(error: unknown): Notice {
     return { kind: "error", message: error.message, details: error.details };
   }
   return { kind: "error", message: String(error) };
-}
-
-// Suggest a stable component ID from a name; the backend validates it.
-function suggestId(name: string, taken: string[]): string {
-  const base =
-    name
-      .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^[^a-z]+|-+$/g, "") || "component";
-  if (!taken.includes(base)) return base;
-  let n = 2;
-  while (taken.includes(`${base}-${n}`)) n++;
-  return `${base}-${n}`;
 }
 
 // The open project is kept in the URL hash (#hello-world) so a browser
@@ -120,8 +110,10 @@ export default function App() {
     setSavedJson(JSON.stringify(project));
     setTrail((current) => {
       const exists = (cid: string) =>
+        cid === COMPOSITION_ID ||
         project.components.some((c) => c.id === cid) ||
-        project.dataclasses.some((d) => d.id === cid);
+        project.dataclasses.some((d) => d.id === cid) ||
+        project.interfaces.some((i) => i.id === cid);
       const kept = current.filter(exists);
       return kept.length > 0 ? kept : [project.root_component];
     });
@@ -303,17 +295,25 @@ export default function App() {
   const selectedId = trail[trail.length - 1] ?? null;
   const selected = draft?.components.find((c) => c.id === selectedId) ?? null;
   const selectedDataclass = draft?.dataclasses.find((d) => d.id === selectedId) ?? null;
+  const selectedInterface = draft?.interfaces.find((i) => i.id === selectedId) ?? null;
   const nameOf = (id: string) =>
     draft?.components.find((c) => c.id === id)?.name ??
     draft?.dataclasses.find((d) => d.id === id)?.name ??
-    id;
+    draft?.interfaces.find((i) => i.id === id)?.name ??
+    (id === COMPOSITION_ID ? "Composition" : id);
   // Components and dataclasses share one ID namespace.
   const takenIds = () => [
     ...(draft?.components ?? []).map((c) => c.id),
     ...(draft?.dataclasses ?? []).map((d) => d.id),
+    ...(draft?.interfaces ?? []).map((i) => i.id),
+    ...(draft?.composition.instances ?? []).map((i) => i.id),
   ];
 
-  const navigateTo = (id: string) => {
+  const navigateTo = (target: string) => {
+    // Map[String, x] opens the interface x; a named instance opens the composition.
+    const id =
+      /^Map\[String, ?(.+)\]$/.exec(target)?.[1] ??
+      (draft?.composition.instances.some((i) => i.id === target) ? COMPOSITION_ID : target);
     setOpenFile(null);
     setTrail((current) => {
       const existing = current.indexOf(id);
@@ -328,7 +328,17 @@ export default function App() {
       ...draft,
       components: [
         ...draft.components,
-        { id, name, description: "", folder, dependencies: [], state: [], methods: [] },
+        {
+          id,
+          name,
+          description: "",
+          folder,
+          implements: [],
+          dependencies: [],
+          settings: [],
+          state: [],
+          methods: [],
+        },
       ],
     });
     setTrail([id]);
@@ -345,6 +355,33 @@ export default function App() {
       ],
     });
     setTrail([id]);
+  };
+
+  const createInterface = (name: string, folder: string) => {
+    if (!draft) return;
+    const id = suggestId(name, takenIds());
+    setDraft({
+      ...draft,
+      interfaces: [...draft.interfaces, { id, name, description: "", folder, methods: [] }],
+    });
+    setTrail([id]);
+  };
+
+  const updateInterface = (updated: Interface) => {
+    if (!draft) return;
+    setDraft({
+      ...draft,
+      interfaces: draft.interfaces.map((i) => (i.id === updated.id ? updated : i)),
+    });
+  };
+
+  const deleteInterface = (iface: Interface) => {
+    if (!draft) return;
+    if (!window.confirm(`Delete interface ${iface.name}? Components and bindings that use it become invalid.`)) {
+      return;
+    }
+    setDraft({ ...draft, interfaces: draft.interfaces.filter((i) => i.id !== iface.id) });
+    setTrail([draft.root_component]);
   };
 
   const updateDataclass = (updated: Dataclass) => {
@@ -367,7 +404,7 @@ export default function App() {
   const deleteComponent = (component: Component) => {
     if (!draft) return;
     const users = draft.components.filter(
-      (c) => c.id !== component.id && c.dependencies.some((d) => d.component_id === component.id),
+      (c) => c.id !== component.id && c.dependencies.some((d) => d.target === component.id),
     );
     const warning = users.length
       ? ` It is used by ${users.map((c) => c.name).join(", ")}; those dependencies will become invalid.`
@@ -496,6 +533,7 @@ export default function App() {
               onChange={setDraft}
               onCreateComponent={createComponent}
               onCreateDataclass={createDataclass}
+              onCreateInterface={createInterface}
             />
           ) : (
             <>
@@ -518,6 +556,24 @@ export default function App() {
         <main className="main">
           {openFile && build && build.sources[openFile] !== undefined ? (
             <CodeViewer build={build} path={openFile} onClose={() => setOpenFile(null)} />
+          ) : selectedId === COMPOSITION_ID && draft ? (
+            <CompositionEditor
+              project={draft}
+              takenIds={takenIds()}
+              onChange={(composition) => setDraft({ ...draft, composition })}
+              onNavigate={navigateTo}
+            />
+          ) : selectedInterface && draft ? (
+            <InterfaceEditor
+              key={selectedInterface.id}
+              iface={selectedInterface}
+              dataclasses={draft.dataclasses}
+              implementers={draft.components
+                .filter((c) => c.implements.includes(selectedInterface.id))
+                .map((c) => c.name)}
+              onChange={updateInterface}
+              onDelete={() => deleteInterface(selectedInterface)}
+            />
           ) : selectedDataclass && draft ? (
             <DataclassEditor
               key={selectedDataclass.id}
@@ -547,6 +603,8 @@ export default function App() {
                 component={selected}
                 components={draft.components}
                 dataclasses={draft.dataclasses}
+                interfaces={draft.interfaces}
+                instances={draft.composition.instances}
                 isRoot={selected.id === draft.root_component}
                 entryName={selected.id === draft.root_component ? draft.entry_method : null}
                 onMakeEntry={(name) => makeEntry(selected.id, name)}

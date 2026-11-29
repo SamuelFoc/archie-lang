@@ -5,12 +5,24 @@ import { addFolder, allFolders, moveItem, removeFolder, renameFolder } from "./f
 
 const DRAG_TYPE = "application/x-archie-item";
 
+type Kind = "component" | "dataclass" | "interface";
+
 interface Item {
   id: string;
   name: string;
-  kind: "component" | "dataclass";
+  kind: Kind;
   folder: string;
 }
+
+/** Selecting this ID opens the project's composition. */
+export const COMPOSITION_ID = "@composition";
+
+const MARK: Record<Kind, string> = { component: "C", dataclass: "D", interface: "I" };
+const TITLE: Record<Kind, string> = {
+  component: "Component",
+  dataclass: "Dataclass",
+  interface: "Interface",
+};
 
 interface ProjectTreeProps {
   project: Project;
@@ -20,13 +32,15 @@ interface ProjectTreeProps {
   onChange: (project: Project) => void;
   onCreateComponent: (name: string, folder: string) => void;
   onCreateDataclass: (name: string, folder: string) => void;
+  onCreateInterface?: (name: string, folder: string) => void;
 }
 
-type CreateKind = "component" | "dataclass" | "folder";
+type CreateKind = Kind | "folder";
 
 const CREATE = {
   component: { label: "Add component", placeholder: "NewComponent" },
   dataclass: { label: "Add dataclass", placeholder: "NewDataclass" },
+  interface: { label: "Add interface", placeholder: "NewInterface" },
   folder: { label: "Add folder", placeholder: "folder or a/b" },
 } as const;
 
@@ -39,6 +53,7 @@ export function ProjectTree({
   onChange,
   onCreateComponent,
   onCreateDataclass,
+  onCreateInterface,
 }: ProjectTreeProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -50,7 +65,9 @@ export function ProjectTree({
   const items: Item[] = [
     ...project.components.map((c) => ({ id: c.id, name: c.name, kind: "component" as const, folder: c.folder })),
     ...project.dataclasses.map((d) => ({ id: d.id, name: d.name, kind: "dataclass" as const, folder: d.folder })),
+    ...project.interfaces.map((i) => ({ id: i.id, name: i.name, kind: "interface" as const, folder: i.folder })),
   ];
+  const kindOrder: Record<Kind, number> = { interface: 0, component: 1, dataclass: 2 };
 
   const dropProps = (folder: string) => ({
     onDragOver: (e: React.DragEvent) => {
@@ -92,12 +109,8 @@ export function ProjectTree({
           e.dataTransfer.effectAllowed = "move";
         }}
       >
-        <span
-          className={`kind ${item.kind}`}
-          title={item.kind === "component" ? "Component" : "Dataclass"}
-          aria-hidden="true"
-        >
-          {item.kind === "component" ? "C" : "D"}
+        <span className={`kind ${item.kind}`} title={TITLE[item.kind]} aria-hidden="true">
+          {MARK[item.kind]}
         </span>
         <span className="tree-name">{item.name || <em>(unnamed)</em>}</span>
         {item.id === project.root_component ? (
@@ -119,7 +132,7 @@ export function ProjectTree({
     );
     const here = items
       .filter((i) => i.folder === parent)
-      .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "component" ? -1 : 1));
+      .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind]);
     return (
       <ul className="tree" style={{ "--depth": depth } as React.CSSProperties}>
         {creating && activeFolder === parent && (
@@ -131,6 +144,7 @@ export function ProjectTree({
                 setCreating(null);
                 if (creating === "component") onCreateComponent(name, parent);
                 else if (creating === "dataclass") onCreateDataclass(name, parent);
+                else if (creating === "interface") onCreateInterface?.(name, parent);
                 else onChange(addFolder(project, parent ? `${parent}/${name}` : name));
               }}
             />
@@ -190,6 +204,17 @@ export function ProjectTree({
         >
           <span className="kind dataclass">D</span>+
         </button>
+        {onCreateInterface && (
+          <button
+            type="button"
+            className="icon tree-action"
+            aria-label="New interface"
+            title={`New interface${activeFolder ? ` in ${activeFolder}` : ""}`}
+            onClick={() => startCreate("interface")}
+          >
+            <span className="kind interface">I</span>+
+          </button>
+        )}
         <button
           type="button"
           className="icon tree-action"
@@ -210,6 +235,24 @@ export function ProjectTree({
           if (e.target === e.currentTarget) setActiveFolder("");
         }}
       >
+        <ul className="tree">
+          <li>
+            <button
+              type="button"
+              className={`tree-item composition-item${selectedId === COMPOSITION_ID ? " selected" : ""}`}
+              onClick={() => onSelect(COMPOSITION_ID)}
+              title="How the program is assembled: bindings and instances"
+            >
+              <span className="kind composition" aria-hidden="true">⚙</span>
+              <span className="tree-name">Composition</span>
+              {project.composition.bindings.length + project.composition.instances.length > 0 && (
+                <span className="badge">
+                  {project.composition.bindings.length + project.composition.instances.length}
+                </span>
+              )}
+            </button>
+          </li>
+        </ul>
         {renderLevel("", 0)}
       </div>
     </>
@@ -232,7 +275,7 @@ function CreateInput({ kind, onCreate, onCancel }: CreateInputProps) {
         <span aria-hidden="true">📁</span>
       ) : (
         <span className={`kind ${kind}`} aria-hidden="true">
-          {kind === "component" ? "C" : "D"}
+          {MARK[kind]}
         </span>
       )}
       <input

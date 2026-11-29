@@ -23,6 +23,7 @@ export function allFolders(project: Project): string[] {
   project.folders.forEach(add);
   project.components.forEach((c) => add(c.folder));
   project.dataclasses.forEach((d) => add(d.folder));
+  project.interfaces.forEach((i) => add(i.folder));
   return [...found].sort((a, b) => a.localeCompare(b));
 }
 
@@ -32,6 +33,7 @@ export function moveItem(project: Project, id: string, folder: string): Project 
     ...project,
     components: project.components.map((c) => (c.id === id ? { ...c, folder: to } : c)),
     dataclasses: project.dataclasses.map((d) => (d.id === id ? { ...d, folder: to } : d)),
+    interfaces: project.interfaces.map((i) => (i.id === id ? { ...i, folder: to } : i)),
   };
 }
 
@@ -47,6 +49,7 @@ function remap(project: Project, fn: (path: string) => string): Project {
     folders: [...new Set(project.folders.map(fn).filter(Boolean))].sort(),
     components: project.components.map((c) => ({ ...c, folder: fn(c.folder) })),
     dataclasses: project.dataclasses.map((d) => ({ ...d, folder: fn(d.folder) })),
+    interfaces: project.interfaces.map((i) => ({ ...i, folder: fn(i.folder) })),
   };
 }
 

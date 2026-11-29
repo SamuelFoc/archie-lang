@@ -1,0 +1,7 @@
+{
+    "provider": "llm",
+    "runs": [
+        {"arguments": {"subtotal": 100.0}, "result": 96.8},
+        {"arguments": {"subtotal": 50.0}, "result": 48.4}
+    ]
+}

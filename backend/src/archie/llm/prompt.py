@@ -9,7 +9,7 @@ from archie.core.models import Dataclass
 from archie.core.models import Method
 from archie.core.types import display
 
-PROMPT_VERSION = "5"
+PROMPT_VERSION = "6"
 
 PYTHON_TYPES = {
     "String": "str",
@@ -139,6 +139,19 @@ def build_input(request: ImplementationRequest) -> str:
         + " (callable via self or cls):\n"
         + ("\n".join(_contract(m, names) for m in others) if others else "  (none)"),
     ]
+    settings = getattr(owner, "settings", [])
+    if settings:
+        lines = []
+        for f in settings:
+            line = f"  self.{f.name}: {display(f.type, names)} (default {f.default})"
+            if f.description.strip():
+                line += f"  ({' '.join(f.description.split())})"
+            lines.append(line)
+        sections.append(
+            "Settings of this component (read-only; their values are chosen when "
+            "the program is assembled, so never assume the default):\n"
+            + "\n".join(lines)
+        )
     state = getattr(owner, "state", [])
     if state:
         lines = []
@@ -185,7 +198,19 @@ def build_input(request: ImplementationRequest) -> str:
                 "\n".join(_contract(m, names, "    ") for m in d.methods)
                 or "    (none)"
             )
-            deps.append(f"  self.{d.alias}: {d.component_name}\n{methods}")
+            if d.kind == "map":
+                head = (
+                    f"  self.{d.alias}: dict[str, {d.component_name}] (a map from "
+                    f"key to {d.component_name} implementations; each value has:)"
+                )
+            elif d.kind == "interface":
+                head = (
+                    f"  self.{d.alias}: {d.component_name} (an interface; the "
+                    "implementation is chosen when the program is assembled)"
+                )
+            else:
+                head = f"  self.{d.alias}: {d.component_name}"
+            deps.append(f"{head}\n{methods}")
         sections.append("Direct dependencies:\n" + "\n".join(deps))
     else:
         sections.append("Direct dependencies: (none)")

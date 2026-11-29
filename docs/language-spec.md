@@ -48,6 +48,8 @@ A component is a reusable unit of responsibility analogous to a class. A compone
 | name | identifier | Human-facing, target-neutral symbolic name |
 | description | string | Responsibility and behavioral context; may be blank in drafts |
 | dependencies | array of Dependency | Named references to other components; defaults to empty |
+| implements | array of interface ID | Interfaces the component implements (§5a), shown as `component X: Iface` |
+| settings | array of SettingField | Read-only settings (§5b); defaults to empty |
 | state | array of StateField | Remembered values (§4a); defaults to empty |
 | methods | array of Method | Public callable contracts; defaults to empty |
 
@@ -68,11 +70,30 @@ A dependency declares a component instance available to the consumer.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | name | identifier | Local alias through which methods access the dependency |
-| component_id | component ID | Referenced component definition |
+| target | ID or `Map[String, <interface>]` | What is required: a component (its default instance), a named instance, an interface (bound in the composition, §5c), or a map of interface implementations. Files before v0.0.7 used `component_id`, which is still read |
 
 Every method of a component may call its own public methods and public methods of its direct dependencies. It cannot directly access transitive or unrelated components. Dependencies do not prescribe call order, frequency or conditions. These are implementation decisions governed by behavioral specifications.
 
 A component may declare several distinct aliases for the same component ID; in v0.1 those aliases resolve to the same instance. A dependency alias must not collide with a method name in its owning component.
+
+## 5a. Interface
+
+An interface is a named set of public method contracts (`interfaces/<id>.json`: `id`, `name`, `description`, `methods`). Interface methods are public and declare no state use. A component implements an interface by listing its ID in `implements` and providing, for each interface method, a public method with the same name, the same parameter names and types in the same order, and the same return type (parameter names matter because generated calls use keyword arguments). There is no inheritance: implementing an interface is a promise of methods, never shared code. Interfaces are not value types.
+
+A component that requires an interface sees only the interface's contract, never the implementation chosen by the composition.
+
+## 5b. Settings
+
+A setting (`name`, `type`, `default`, `description`) is a read-only value of a component with a Python-style literal default (§4a literals). All methods may read settings; no method may change them. A named instance may override defaults (§5c). Changing a setting's value requires no regeneration of method implementations.
+
+## 5c. Composition
+
+`composition.json` (optional) declares how the program is assembled:
+
+- `instances`: `{"id", "name", "component", "settings": {name: literal}}`, a separately configured instance of a component with its own state (`instance userCache = Cache(maxSize=100)`). Every component also has a default instance (its own ID) with default settings.
+- `bindings`: `{"type": <interface ID>, "target": <component or instance ID>}` or `{"type": "Map[String, <interface ID>]", "targets": {key: <component or instance ID>}}`. Exactly one binding per type; every target must implement the interface.
+
+Dependencies are resolved through the composition: a component ID means its default instance, an instance ID that instance, an interface its binding, a map its map binding. Validation rejects unbound interfaces, mismatched bindings, unknown instances or settings and ill-typed setting values, and detects cycles on the resolved graph. Only instances reachable from the root are constructed. The composition is the only place where implementations are chosen; per-call decisions (which policy for which user) are behavior described in specifications, using maps of implementations where useful.
 
 ## 6. Method
 
@@ -280,3 +301,15 @@ The core models can parse and serialize the example. A subsequent loader and sem
   (`"billing/carts"`) and the manifest lists `folders` (including empty
   ones). Folders are editor organization only: they do not affect names,
   validation, compilation or file locations.
+- **v0.0.7 (Layer 7):** interfaces (§5a, `component X: Iface`), read-only
+  settings (§5b, keyword `setting`), the composition (§5c: `bind`,
+  `instance`, map bindings) in `composition.json`. `Dependency.component_id`
+  became `target`. The Python target emits `archie_interfaces.py`
+  (`typing.Protocol` per interface), settings as keyword-only constructor
+  parameters, and a `construct()` that builds one object per reachable
+  instance through the bindings. Consumers' compilation context contains
+  only interface contracts; map dependencies are plain dicts of
+  implementations. New validation: `unknown_interface`,
+  `interface_mismatch`, `invalid_interface_method`, `invalid_setting`,
+  `unbound_interface`, `invalid_binding`, `duplicate_binding`,
+  `binding_mismatch`, `unknown_component`, `unknown_setting`.

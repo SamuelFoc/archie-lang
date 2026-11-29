@@ -1,0 +1,14 @@
+{
+    "id": "no-discount",
+    "name": "NoDiscount",
+    "description": "Charge full price.",
+    "implements": ["discount-policy"],
+    "methods": [
+        {
+            "name": "discount",
+            "parameters": [{"name": "order", "type": "order"}],
+            "returns": "Float",
+            "description": "Return 0.0."
+        }
+    ]
+}

@@ -19,8 +19,11 @@ class DependencyContract:
     """The public contract of a direct dependency, seen through its alias."""
 
     alias: str
-    component_name: str
+    component_name: str  # Component or interface name.
     methods: list[Method]
+    # "component" (a concrete component), "interface" (only the interface's
+    # contract is known) or "map" (a Map[String, interface] of implementations).
+    kind: str = "component"
 
 
 @dataclass(frozen=True)

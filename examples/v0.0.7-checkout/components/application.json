@@ -1,0 +1,14 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Price an order.",
+    "dependencies": [{"name": "checkout", "target": "checkout"}],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [{"name": "subtotal", "type": "Float"}],
+            "returns": "Float",
+            "description": "Return checkout.total for an Order with the supplied subtotal."
+        }
+    ]
+}

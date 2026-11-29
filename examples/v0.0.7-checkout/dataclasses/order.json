@@ -1,0 +1,8 @@
+{
+    "id": "order",
+    "name": "Order",
+    "description": "An order to be paid.",
+    "fields": [{"name": "subtotal", "type": "Float", "description": "Price before discounts and tax."}],
+    "factories": [],
+    "methods": []
+}

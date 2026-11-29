@@ -4,10 +4,55 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 6 — Component state (v0.0.6): implemented, awaiting user testing.**
-Layers 1–5 and the follow-ups (examples, factory, entry) are committed and
-pushed (up to `66b435b`). Next: Layer 7 (interfaces, configuration, named
-instances). Do not start until the user asks.
+**Layer 7 — Interfaces, settings and composition (v0.0.7): implemented,
+awaiting user testing.** Layers 1–6 and the IDE layout work are committed and
+pushed (up to `242af49`). Next: Layer 8 (incremental compilation). Do not
+start until the user asks.
+
+## Layer 7 — done
+
+Decided with the user (2026-11-29): `component X: Iface` (colon, like
+`name: Type`; no inheritance), keyword `setting` (read-only, defaults
+overridable per instance), composition in its own `composition.json` (one
+now; several named compositions later), `bind Iface → target`,
+`instance name = Component(setting=value)`, map bindings
+`Map[String, Iface]` for per-call strategy selection. External databases/
+APIs ("capabilities") come later with long-lived programs.
+
+Backend:
+- Models: `Interface`, `SettingField`, `Component.implements/settings`,
+  `Dependency.target` (legacy `component_id` read), `Composition{instances,
+  bindings}`, `Instance`, `Binding`; storage `interfaces/`, `composition.json`
+  (written only when non-empty).
+- `core/composition.py`: `Resolver` (targets → nodes: default instances and
+  named instances; bindings; maps), `construction_order(root)`.
+- `core/graph.py` resolves edges through the composition (cycles and
+  reachability per component); `problems` explains missing edges.
+- Validation: see spec §14 v0.0.7.
+- Compiler: `DependencyContract.kind` (component|interface|map),
+  `dependency_specs`, `render_interfaces`, settings as keyword-only
+  parameters, `_construction` builds `construct()` per node. Prompt v6 lists
+  settings and explains interface/map dependencies. Checks: settings are
+  read-only; map dependencies allow dict methods.
+- API graph endpoint reports resolved dependencies.
+
+Frontend:
+- Project tree: interfaces (I, purple), `I+` action, "⚙ Composition" entry.
+- `InterfaceEditor.tsx`; component header `: Iface, …` (`Implements`);
+  `setting` lines (`Settings`, shared with `State`); dependency picker offers
+  components, interfaces, instances and maps; `CompositionEditor.tsx`
+  (instances with per-setting overrides, bindings, map entries).
+
+Example `v0.0.7-checkout` (LLM; also copied to `workspace/`): Order,
+DiscountPolicy, NoDiscount, PercentDiscount(percent), Checkout(taxPercent),
+`instance summerSale = PercentDiscount(percent=20)`, `bind DiscountPolicy →
+summerSale`; `run(100)` → 96.8.
+
+Verification (2026-11-29): backend 250 pytest tests pass (Docker: switching
+a binding changes the result with the Demo provider; checkout example and a
+map binding via scripted providers); ruff clean; frontend typecheck, 45
+Vitest and 12 Playwright tests pass (Layer 7 e2e builds, runs, rebinds and
+reruns). **Not verified with real OpenAI.**
 
 UI follow-ups after Layer 6 (2026-11-29): Provider/Reasoning moved into a
 settings popover (`SettingsMenu.tsx`, gear icon); the sidebar is one
