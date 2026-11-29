@@ -80,7 +80,9 @@ export function BuildPanel({ status, build, runResult, running, onRun }: BuildPa
 
   useEffect(() => {
     setInputs(initialInputs(manifest?.entry_parameters ?? []));
-    setFile(manifest?.files.find((f) => f !== "archie_main.py") ?? null);
+    setFile(
+      manifest?.files.find((f) => f !== "archie_main.py" && !f.endsWith("__init__.py")) ?? null,
+    );
   }, [manifest]);
 
   const run = () =>

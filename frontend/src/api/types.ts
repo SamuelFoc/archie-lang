@@ -27,3 +27,5 @@ export type BuildResponse = Schemas["BuildOut"];
 export type Build = Schemas["Build"];
 export type RunResult = Schemas["RunResult"];
 export type Provider = Schemas["ProviderOut"];
+export type Graph = Schemas["GraphOut"];
+export type GraphComponent = Schemas["GraphComponentOut"];

@@ -4,10 +4,59 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 2 — Compile and run Hello World (v0.0.2): implemented, awaiting user
-testing.** Layer 1 was tested by the user and committed.
-Next: Layer 3 (component composition). Do not start it until the user has
-tested Layer 2.
+**Layer 3 — Component composition (v0.0.3): implemented, awaiting user
+testing.** Layers 1 and 2 are committed (`7f7d495`, `b6650e3`).
+Next: Layer 4 (real LLM compilation). Do not start it until the user has
+tested Layer 3.
+
+## Layer 3 — done
+
+Backend:
+- `core/graph.py` — `DependencyGraph(project)`: `direct`, `reverse`,
+  `transitive`, `reachable_from_root`, `missing` (edges to unknown IDs),
+  `cycles()` (one path per cycle, deterministic), `construction_order()`
+  (dependency-first, root closure only, ties by project order).
+- `core/validation.py` — adds duplicate component IDs, missing dependencies,
+  circular/self dependencies. The Layer 2 "dependencies unsupported" rule is
+  gone. Duplicate aliases and alias/method collisions stay structural
+  (Pydantic, rejected on save with 422).
+- `compiler/provider.py` — `ImplementationRequest.dependencies:
+  list[DependencyContract{alias, component_name, methods}]` (direct
+  dependencies' public contracts only).
+- `compiler/demo_provider.py` — new pattern `Call <alias>.<method> with the
+  supplied <p1>[, <p2> and <pn>] and return its result [unchanged].`
+  (case-insensitive keywords, case-sensitive identifiers; checks the alias,
+  method, argument count/types and return type).
+- `compiler/python_target.py` — emits `components/__init__.py`,
+  `components/<module>.py` per reachable component and `archie_main.py`.
+  Modules import dependencies as `from components import <m> as _c_<m>`;
+  constructor injection `__init__(self, <alias>: _c_<m>.<Class>)` →
+  `self.<alias>`. `construct()` instantiates in construction order, one
+  shared instance per component. Extra Python checks: component names that
+  are builtins, IDs mapping to the same module, keyword aliases, `_c_`
+  parameter names.
+- `BuildStore` supports nested file names (path-checked).
+- API: `GET /projects/{id}/graph` → `{root_component, components: [{id, name,
+  reachable, dependencies: [{alias, component_id, missing}], dependents:
+  [{component_id, alias}]}], cycles, construction_order | null, diagnostics}`
+  (saved project).
+- `examples/hello-world/` Greeter description changed to the Demo-supported
+  wording; the example now validates and compiles (spec §14).
+
+Frontend:
+- Sidebar: add component (name → suggested stable ID), "unused" badge for
+  components unreachable from the root (from the graph).
+- Component editor: delete component (not root; warns about users),
+  Dependencies section (alias, target component, Open →, remove; missing
+  targets flagged), "Used by" section from the backend graph ("as of last
+  save" while there are unsaved edits).
+- Breadcrumb trail of opened dependencies; sidebar click resets it.
+- Graph is refetched on every load/save.
+
+Verification (2026-11-29): backend 102 pytest tests pass (incl. Docker:
+composed greeting, diamond dependency shares one instance); ruff clean;
+frontend typecheck, 12 Vitest tests, build and 5 Playwright e2e tests pass
+(Layer 3 demo: build/run `Hello, Archie!`, navigate, cycle blocks build).
 
 ## Layer 2 — done
 
@@ -123,15 +172,14 @@ save, reload, verify).
 
 ## Known limitations
 
-- Layer 2: only the root component is compiled; dependencies are rejected.
+- "Used by" and the "unused" badge reflect the last saved project.
+- Deleting a component leaves dangling references in other components;
+  validation reports them as missing dependencies.
 - The build panel shows the last build of this browser session; build
   history and staleness markers arrive in Layer 5.
 - Runs are synchronous HTTP requests (first run may pull the Docker image,
   which can take a while).
 
-- Only the root Application component is editable; creating components and
-  dependencies is Layer 3. Existing dependencies are preserved on save but not
-  shown.
 - Last write wins; no concurrent-edit detection.
 - No project rename-of-ID or deletion endpoints (not required yet).
 - Pytest warns that Starlette's TestClient prefers `httpx2`; harmless.

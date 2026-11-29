@@ -4,7 +4,14 @@ import { ApiError, api } from "./api/client";
 import type { BuildStatus } from "./BuildPanel";
 import { BuildPanel } from "./BuildPanel";
 import { ComponentEditor } from "./ComponentEditor";
-import type { Build, Component, Project, ProjectSummary, RunResult } from "./api/types";
+import type {
+  Build,
+  Component,
+  Graph,
+  Project,
+  ProjectSummary,
+  RunResult,
+} from "./api/types";
 
 interface Notice {
   kind: "error" | "info";
@@ -19,6 +26,20 @@ function toNotice(error: unknown): Notice {
   return { kind: "error", message: String(error) };
 }
 
+// Suggest a stable component ID from a name; the backend validates it.
+function suggestId(name: string, taken: string[]): string {
+  const base =
+    name
+      .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^[^a-z]+|-+$/g, "") || "component";
+  if (!taken.includes(base)) return base;
+  let n = 2;
+  while (taken.includes(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
 // The open project is kept in the URL hash (#hello-world) so a browser
 // refresh reopens it.
 function projectIdFromHash(): string | null {
@@ -30,7 +51,10 @@ export default function App() {
   const [projectId, setProjectId] = useState<string | null>(projectIdFromHash);
   const [draft, setDraft] = useState<Project | null>(null);
   const [savedJson, setSavedJson] = useState<string>("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Navigation trail: sidebar selection followed by dependencies opened from it.
+  const [trail, setTrail] = useState<string[]>([]);
+  const [graph, setGraph] = useState<Graph | null>(null);
+  const [newComponent, setNewComponent] = useState("");
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -62,12 +86,15 @@ export default function App() {
     setProjectId(id);
     setDraft(project);
     setSavedJson(JSON.stringify(project));
-    setSelectedId((current) =>
-      project.components.some((c) => c.id === current)
-        ? current
-        : project.root_component,
-    );
+    setTrail((current) => {
+      const kept = current.filter((cid) => project.components.some((c) => c.id === cid));
+      return kept.length > 0 ? kept : [project.root_component];
+    });
     window.location.hash = id;
+    api
+      .getGraph(id)
+      .then(setGraph)
+      .catch(() => setGraph(null));
   };
 
   useEffect(() => {
@@ -96,6 +123,8 @@ export default function App() {
     if (!id || !confirmDiscard()) return;
     setNotice(null);
     setDraft(null);
+    setGraph(null);
+    setTrail([]);
     setProjectId(id);
     resetBuild();
   };
@@ -113,6 +142,7 @@ export default function App() {
     setBusy(true);
     try {
       const created = await api.createProject(name);
+      setTrail([]);
       loaded(created.id, created.project);
       resetBuild();
       setNewName("");
@@ -198,7 +228,44 @@ export default function App() {
     });
   };
 
+  const selectedId = trail[trail.length - 1] ?? null;
   const selected = draft?.components.find((c) => c.id === selectedId) ?? null;
+  const nameOf = (id: string) => draft?.components.find((c) => c.id === id)?.name ?? id;
+
+  const navigateTo = (id: string) =>
+    setTrail((current) => {
+      const existing = current.indexOf(id);
+      return existing >= 0 ? current.slice(0, existing + 1) : [...current, id];
+    });
+
+  const addComponent = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = newComponent.trim();
+    if (!draft || !name) return;
+    const id = suggestId(name, draft.components.map((c) => c.id));
+    setDraft({
+      ...draft,
+      components: [
+        ...draft.components,
+        { id, name, description: "", dependencies: [], methods: [] },
+      ],
+    });
+    setNewComponent("");
+    setTrail([id]);
+  };
+
+  const deleteComponent = (component: Component) => {
+    if (!draft) return;
+    const users = draft.components.filter(
+      (c) => c.id !== component.id && c.dependencies.some((d) => d.component_id === component.id),
+    );
+    const warning = users.length
+      ? ` It is used by ${users.map((c) => c.name).join(", ")}; those dependencies will become invalid.`
+      : "";
+    if (!window.confirm(`Delete component ${component.name}?${warning}`)) return;
+    setDraft({ ...draft, components: draft.components.filter((c) => c.id !== component.id) });
+    setTrail([draft.root_component]);
+  };
 
   return (
     <div className="ide">
@@ -282,11 +349,17 @@ export default function App() {
                   <button
                     type="button"
                     className={c.id === selectedId ? "selected" : ""}
-                    onClick={() => setSelectedId(c.id)}
+                    onClick={() => setTrail([c.id])}
                   >
                     {c.name || <em>(unnamed)</em>}
-                    {c.id === draft.root_component && (
+                    {c.id === draft.root_component ? (
                       <span className="badge">root</span>
+                    ) : (
+                      graph?.components.some((g) => g.id === c.id && !g.reachable) && (
+                        <span className="badge" title="Not reachable from the root">
+                          unused
+                        </span>
+                      )
                     )}
                   </button>
                 </li>
@@ -295,10 +368,49 @@ export default function App() {
           ) : (
             <p className="muted">No project open.</p>
           )}
+          {draft && (
+            <form className="new-component" onSubmit={addComponent}>
+              <input
+                aria-label="Add component"
+                placeholder="NewComponent"
+                value={newComponent}
+                onChange={(e) => setNewComponent(e.target.value)}
+              />
+              <button type="submit" disabled={!newComponent.trim()}>
+                + Add
+              </button>
+            </form>
+          )}
         </aside>
         <main className="main">
-          {selected ? (
-            <ComponentEditor component={selected} onChange={updateComponent} />
+          {selected && draft ? (
+            <>
+              <nav className="breadcrumbs" aria-label="Breadcrumbs">
+                {trail.map((id, i) => (
+                  <span key={`${id}-${i}`}>
+                    {i > 0 && <span className="muted"> → </span>}
+                    {i === trail.length - 1 ? (
+                      <strong>{nameOf(id)}</strong>
+                    ) : (
+                      <button type="button" className="link" onClick={() => setTrail(trail.slice(0, i + 1))}>
+                        {nameOf(id)}
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </nav>
+              <ComponentEditor
+                key={selected.id}
+                component={selected}
+                components={draft.components}
+                isRoot={selected.id === draft.root_component}
+                graphComponent={graph?.components.find((g) => g.id === selected.id) ?? null}
+                graphStale={dirty}
+                onChange={updateComponent}
+                onDelete={() => deleteComponent(selected)}
+                onNavigate={navigateTo}
+              />
+            </>
           ) : (
             <div className="empty">
               <h2>Welcome to Archie</h2>

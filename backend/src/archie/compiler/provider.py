@@ -13,12 +13,26 @@ from archie.core.models import Method
 
 
 @dataclass(frozen=True)
+class DependencyContract:
+    """The public contract of a direct dependency, seen through its alias."""
+
+    alias: str
+    component_name: str
+    methods: list[Method]
+
+
+@dataclass(frozen=True)
 class ImplementationRequest:
-    """Specification and compilation context for one method."""
+    """Specification and compilation context for one method.
+
+    Only the component's own contracts and its direct dependencies' public
+    contracts are included; never other components or implementations.
+    """
 
     target: str
     component: Component
     method: Method
+    dependencies: list[DependencyContract] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

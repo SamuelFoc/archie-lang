@@ -66,9 +66,11 @@ def test_build_and_fetch(client, tmp_path):
     assert manifest["provider"] == "demo"
     assert manifest["entry_method"] == "run"
     assert manifest["entry_parameters"] == []
-    assert "return 'Hello World'" in build["sources"]["application.py"]
+    assert "return 'Hello World'" in build["sources"]["components/application.py"]
     # Stored outside the project source and not listed as a project.
-    assert (tmp_path / ".builds" / manifest["id"] / "src" / "application.py").is_file()
+    assert (
+        tmp_path / ".builds" / manifest["id"] / "src" / "components" / "application.py"
+    ).is_file()
     assert not (tmp_path / project_id / ".builds").exists()
     assert [p["id"] for p in client.get("/projects").json()] == [project_id]
     assert client.get(f"/builds/{manifest['id']}").json() == build
@@ -98,7 +100,7 @@ def test_build_uses_saved_source(client):
     assert second["manifest"]["id"] != first["manifest"]["id"]
     # Earlier builds remain intact.
     old = client.get(f"/builds/{first['manifest']['id']}").json()
-    assert "Hello World" in old["sources"]["application.py"]
+    assert "Hello World" in old["sources"]["components/application.py"]
 
 
 def test_run_passes_checked_arguments(client, runner):
@@ -173,3 +175,50 @@ def test_end_to_end_in_docker(tmp_path, docker_runner):
 
     assert result["status"] == "success"
     assert result["value"] == "Hello, Archie!"
+
+
+def test_graph_endpoint(client):
+    from conftest import DELEGATING_APP
+    from conftest import GREETER
+
+    created = client.post("/projects", json={"name": "Graph"}).json()
+    project = created["project"]
+    draft = {"id": "draft", "name": "Draft", "description": "Later."}
+    project["components"] = [DELEGATING_APP, GREETER, draft]
+    assert client.put(f"/projects/{created['id']}", json=project).status_code == 200
+
+    graph = client.get(f"/projects/{created['id']}/graph").json()
+
+    by_id = {c["id"]: c for c in graph["components"]}
+    assert by_id["application"]["dependencies"] == [
+        {"alias": "greeter", "component_id": "greeter", "missing": False}
+    ]
+    assert by_id["greeter"]["dependents"] == [
+        {"component_id": "application", "alias": "greeter"}
+    ]
+    assert by_id["draft"]["reachable"] is False
+    assert graph["construction_order"] == ["greeter", "application"]
+    assert graph["cycles"] == []
+    assert graph["diagnostics"] == []
+
+
+def test_graph_endpoint_reports_cycles(client):
+    from conftest import DELEGATING_APP
+    from conftest import GREETER
+
+    created = client.post("/projects", json={"name": "Cycle"}).json()
+    project = created["project"]
+    looping = {
+        **GREETER,
+        "dependencies": [{"name": "app", "component_id": "application"}],
+    }
+    project["components"] = [DELEGATING_APP, looping]
+    client.put(f"/projects/{created['id']}", json=project)
+
+    graph = client.get(f"/projects/{created['id']}/graph").json()
+    build = client.post(f"/projects/{created['id']}/build").json()
+
+    assert graph["cycles"] == [["application", "greeter", "application"]]
+    assert graph["construction_order"] is None
+    assert build["success"] is False
+    assert [d["code"] for d in build["diagnostics"]] == ["circular_dependency"]

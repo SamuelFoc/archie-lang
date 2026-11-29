@@ -64,7 +64,11 @@ class BuildStore:
         src = path / "src"
         src.mkdir(parents=True)
         for name, content in files.items():
-            (src / name).write_text(content, encoding="utf-8")
+            file = (src / name).resolve()
+            if not file.is_relative_to(src.resolve()):
+                raise ValueError(f"Unsafe build file name: {name!r}")
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(content, encoding="utf-8")
         # Written last: a build without a manifest is incomplete and ignored.
         (path / "manifest.json").write_text(
             manifest.model_dump_json(indent=2) + "\n", encoding="utf-8"

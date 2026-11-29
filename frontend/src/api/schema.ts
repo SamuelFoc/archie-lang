@@ -91,6 +91,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Graph */
+        get: operations["get_graph_projects__project_id__graph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/validate": {
         parameters: {
             query?: never;
@@ -239,6 +256,48 @@ export interface components {
              * @enum {string}
              */
             severity: "error" | "warning";
+        };
+        /** GraphComponentOut */
+        GraphComponentOut: {
+            /** Dependencies */
+            dependencies: components["schemas"]["GraphDependencyOut"][];
+            /** Dependents */
+            dependents: components["schemas"]["GraphDependentOut"][];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Reachable */
+            reachable: boolean;
+        };
+        /** GraphDependencyOut */
+        GraphDependencyOut: {
+            /** Alias */
+            alias: string;
+            /** Component Id */
+            component_id: string;
+            /** Missing */
+            missing: boolean;
+        };
+        /** GraphDependentOut */
+        GraphDependentOut: {
+            /** Alias */
+            alias: string;
+            /** Component Id */
+            component_id: string;
+        };
+        /** GraphOut */
+        GraphOut: {
+            /** Components */
+            components: components["schemas"]["GraphComponentOut"][];
+            /** Construction Order */
+            construction_order: string[] | null;
+            /** Cycles */
+            cycles: string[][];
+            /** Diagnostics */
+            diagnostics: components["schemas"]["Diagnostic"][];
+            /** Root Component */
+            root_component: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -601,6 +660,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BuildOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_graph_projects__project_id__graph_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GraphOut"];
                 };
             };
             /** @description Validation Error */

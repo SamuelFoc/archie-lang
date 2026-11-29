@@ -1,6 +1,7 @@
 import type {
   Build,
   BuildResponse,
+  Graph,
   ProjectInput,
   Provider,
   ProjectResponse,
@@ -69,6 +70,8 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(project),
     }),
+  getGraph: (id: string) =>
+    request<Graph>(`/projects/${encodeURIComponent(id)}/graph`),
   getProvider: () => request<Provider>("/provider"),
   validateProject: (id: string) =>
     request<ValidationResponse>(`/projects/${encodeURIComponent(id)}/validate`, {

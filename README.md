@@ -6,9 +6,10 @@ behavior; implementations are generated build artifacts.
 
 - Language specification: [docs/language-spec.md](docs/language-spec.md)
 - Roadmap: [docs/implementation-plan.md](docs/implementation-plan.md)
-- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.2 (Layer 2)**:
-  author a single-component program in the browser, build it to Python with
-  the Demo provider, and run it in an isolated Docker container.
+- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.3 (Layer 3)**:
+  compose programs from multiple components with dependencies, navigate them
+  in the browser IDE, build them to Python with the Demo provider, and run
+  them in an isolated Docker container.
 
 ## Requirements
 
@@ -71,6 +72,8 @@ behavior descriptions, and reports a compilation error for anything else:
 - `Return the string "<text>".`
 - `Return the supplied parameter.` (one parameter, same type as the return)
 - `Return a friendly greeting using the supplied name.` (one String parameter)
+- `Call <dependency>.<method> with the supplied <parameters> and return its result unchanged.`
+  (delegates to a declared dependency, e.g. `Call greeter.greet with the supplied name and return its result unchanged.`)
 
 ## Frontend API types
 

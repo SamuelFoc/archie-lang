@@ -1,4 +1,5 @@
-import type { ArchieType, Component, Method, Parameter } from "./api/types";
+import type { ArchieType, Component, GraphComponent, Method, Parameter } from "./api/types";
+import { Dependencies, UsedBy } from "./Dependencies";
 import { ARCHIE_TYPES, PARAMETER_TYPES } from "./api/types";
 
 function uniqueName(prefix: string, taken: string[]): string {
@@ -17,10 +18,25 @@ function removeAt<T>(items: T[], index: number): T[] {
 
 interface ComponentEditorProps {
   component: Component;
+  components: Component[];
+  isRoot: boolean;
+  graphComponent: GraphComponent | null;
+  graphStale: boolean;
   onChange: (component: Component) => void;
+  onDelete: () => void;
+  onNavigate: (componentId: string) => void;
 }
 
-export function ComponentEditor({ component, onChange }: ComponentEditorProps) {
+export function ComponentEditor({
+  component,
+  components,
+  isRoot,
+  graphComponent,
+  graphStale,
+  onChange,
+  onDelete,
+  onNavigate,
+}: ComponentEditorProps) {
   const setMethods = (methods: Method[]) => onChange({ ...component, methods });
 
   const addMethod = () =>
@@ -40,7 +56,18 @@ export function ComponentEditor({ component, onChange }: ComponentEditorProps) {
   return (
     <div className="component-editor">
       <section className="card">
-        <h2>Component</h2>
+        <div className="section-header">
+          <h2>Component</h2>
+          <button
+            type="button"
+            className="danger"
+            onClick={onDelete}
+            disabled={isRoot}
+            title={isRoot ? "The root component cannot be deleted" : undefined}
+          >
+            Delete component
+          </button>
+        </div>
         <label className="field">
           <span>Name</span>
           <input
@@ -66,6 +93,20 @@ export function ComponentEditor({ component, onChange }: ComponentEditorProps) {
           />
         </label>
       </section>
+
+      <Dependencies
+        component={component}
+        components={components}
+        onChange={(dependencies) => onChange({ ...component, dependencies })}
+        onNavigate={onNavigate}
+      />
+
+      <UsedBy
+        graphComponent={graphComponent}
+        components={components}
+        stale={graphStale}
+        onNavigate={onNavigate}
+      />
 
       <section>
         <div className="section-header">

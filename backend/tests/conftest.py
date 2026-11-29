@@ -48,3 +48,45 @@ def docker_runner() -> DockerRunner:
     if not _docker_available:
         pytest.skip("Docker is not available")
     return runner
+
+
+GREETER = {
+    "id": "greeter",
+    "name": "Greeter",
+    "description": "Produce friendly greetings.",
+    "methods": [
+        {
+            "name": "greet",
+            "parameters": [{"name": "name", "type": "String"}],
+            "returns": "String",
+            "description": "Return a friendly greeting using the supplied name.",
+        }
+    ],
+}
+DELEGATING_APP = {
+    "id": "application",
+    "name": "Application",
+    "description": "Entry point.",
+    "dependencies": [{"name": "greeter", "component_id": "greeter"}],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [{"name": "name", "type": "String"}],
+            "returns": "String",
+            "description": "Call greeter.greet with the supplied name and return "
+            "its result unchanged.",
+        }
+    ],
+}
+
+
+def make_composed(*components: dict) -> Project:
+    return Project.model_validate(
+        {
+            "schema_version": 1,
+            "name": "Composed",
+            "root_component": "application",
+            "entry_method": "run",
+            "components": list(components),
+        }
+    )

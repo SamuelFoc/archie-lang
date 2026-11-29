@@ -43,10 +43,11 @@ def test_python_keywords_rejected():
     assert codes(project) == ["invalid_python_name", "invalid_python_name"]
 
 
-def test_dependencies_not_yet_supported():
+def test_missing_dependency():
     project = make_project([HELLO_RUN])
     project.components[0].dependencies = [{"name": "g", "component_id": "greeter"}]
-    assert "dependencies_unsupported" in codes(project)
+    assert codes(project) == ["missing_dependency"]
+    assert "unknown component 'greeter'" in validate(project)[0].message
 
 
 def test_duplicate_component_names():

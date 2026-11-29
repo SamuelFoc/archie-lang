@@ -131,7 +131,7 @@ A later incremental compiler should hash all actual semantic generation inputs, 
       "name": "greet",
       "parameters": [{"name": "name", "type": "String"}],
       "returns": "String",
-      "description": "Return exactly Hello, followed by a space, the supplied name and an exclamation mark."
+      "description": "Return a friendly greeting using the supplied name."
     }
   ]
 }
@@ -179,3 +179,11 @@ The core models can parse and serialize the example. A subsequent loader and sem
   keywords. At the run boundary a Float argument may be given as a whole JSON
   number (JSON cannot distinguish `3` from `3.0`); it is converted to Float.
   Booleans are never accepted as Integer or Float.
+- **v0.0.3 (Layer 3):** Multi-component programs. Dependencies are supported;
+  the root closure is compiled in dependency-first order with one shared
+  instance per component. The §11 example's Greeter description now uses the
+  wording the Demo provider recognizes (`Return a friendly greeting using the
+  supplied name.`), producing `Hello, <name>!`. The Python target emits a
+  `components` package and additionally rejects component names that shadow
+  Python builtins, component IDs that map to the same module name, keyword
+  dependency aliases, and parameter names starting with `_c_`.

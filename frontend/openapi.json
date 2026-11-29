@@ -305,6 +305,141 @@
         "title": "Diagnostic",
         "type": "object"
       },
+      "GraphComponentOut": {
+        "properties": {
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDependencyOut"
+            },
+            "title": "Dependencies",
+            "type": "array"
+          },
+          "dependents": {
+            "items": {
+              "$ref": "#/components/schemas/GraphDependentOut"
+            },
+            "title": "Dependents",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "reachable",
+          "dependencies",
+          "dependents"
+        ],
+        "title": "GraphComponentOut",
+        "type": "object"
+      },
+      "GraphDependencyOut": {
+        "properties": {
+          "alias": {
+            "title": "Alias",
+            "type": "string"
+          },
+          "component_id": {
+            "title": "Component Id",
+            "type": "string"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "alias",
+          "component_id",
+          "missing"
+        ],
+        "title": "GraphDependencyOut",
+        "type": "object"
+      },
+      "GraphDependentOut": {
+        "properties": {
+          "alias": {
+            "title": "Alias",
+            "type": "string"
+          },
+          "component_id": {
+            "title": "Component Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "component_id",
+          "alias"
+        ],
+        "title": "GraphDependentOut",
+        "type": "object"
+      },
+      "GraphOut": {
+        "properties": {
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/GraphComponentOut"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "construction_order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Construction Order"
+          },
+          "cycles": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Cycles",
+            "type": "array"
+          },
+          "diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            },
+            "title": "Diagnostics",
+            "type": "array"
+          },
+          "root_component": {
+            "title": "Root Component",
+            "type": "string"
+          }
+        },
+        "required": [
+          "root_component",
+          "components",
+          "cycles",
+          "construction_order",
+          "diagnostics"
+        ],
+        "title": "GraphOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -672,7 +807,7 @@
   },
   "info": {
     "title": "Archie",
-    "version": "0.0.2"
+    "version": "0.0.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -945,6 +1080,45 @@
           }
         },
         "summary": "Build Project"
+      }
+    },
+    "/projects/{project_id}/graph": {
+      "get": {
+        "operationId": "get_graph_projects__project_id__graph_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph"
       }
     },
     "/projects/{project_id}/validate": {

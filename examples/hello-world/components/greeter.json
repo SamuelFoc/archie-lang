@@ -13,7 +13,7 @@
                 }
             ],
             "returns": "String",
-            "description": "Return exactly 'Hello, ' followed by the supplied name and an exclamation mark."
+            "description": "Return a friendly greeting using the supplied name."
         }
     ]
 }

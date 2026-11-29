@@ -69,7 +69,10 @@ class FixedProvider:
 
 
 def write_build(tmp_path: Path, project, provider) -> Path:
-    for name, content in compile_project(project, provider).files.items():
+    result = compile_project(project, provider)
+    assert result.files, result.diagnostics
+    for name, content in result.files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(content, encoding="utf-8")
     return tmp_path
 

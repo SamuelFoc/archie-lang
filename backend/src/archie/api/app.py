@@ -16,6 +16,7 @@ from archie.compiler.demo_provider import DemoImplementationProvider
 from archie.compiler.provider import ImplementationProvider
 from archie.core.diagnostics import Diagnostic
 from archie.core.diagnostics import has_errors
+from archie.core.graph import DependencyGraph
 from archie.core.models import Project
 from archie.core.workspace import InvalidProjectIdError
 from archie.core.workspace import ProjectNotFoundError
@@ -60,6 +61,33 @@ class ProviderOut(BaseModel):
     name: str
 
 
+class GraphDependencyOut(BaseModel):
+    alias: str
+    component_id: str
+    missing: bool
+
+
+class GraphDependentOut(BaseModel):
+    component_id: str
+    alias: str
+
+
+class GraphComponentOut(BaseModel):
+    id: str
+    name: str
+    reachable: bool
+    dependencies: list[GraphDependencyOut]
+    dependents: list[GraphDependentOut]
+
+
+class GraphOut(BaseModel):
+    root_component: str
+    components: list[GraphComponentOut]
+    cycles: list[list[str]]
+    construction_order: list[str] | None
+    diagnostics: list[Diagnostic]
+
+
 def create_app(
     workspace_root: Path | None = None,
     builds_root: Path | None = None,
@@ -80,7 +108,7 @@ def create_app(
             timeout_seconds=float(os.environ.get("ARCHIE_RUN_TIMEOUT", "10")),
         )
 
-    app = FastAPI(title="Archie", version="0.0.2")
+    app = FastAPI(title="Archie", version="0.0.3")
 
     def load(project_id: str) -> Project:
         try:
@@ -119,6 +147,41 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         return ProjectOut(id=project_id, project=project)
+
+    @app.get("/projects/{project_id}/graph")
+    def get_graph(project_id: str) -> GraphOut:
+        project = load(project_id)
+        graph = DependencyGraph(project)
+        reachable = graph.reachable_from_root()
+        cycles = graph.cycles()
+        known = set(graph.ids)
+        components = [
+            GraphComponentOut(
+                id=c.id,
+                name=c.name,
+                reachable=c.id in reachable,
+                dependencies=[
+                    GraphDependencyOut(
+                        alias=d.name,
+                        component_id=d.component_id,
+                        missing=d.component_id not in known,
+                    )
+                    for d in c.dependencies
+                ],
+                dependents=[
+                    GraphDependentOut(component_id=e.consumer, alias=e.alias)
+                    for e in graph.reverse(c.id)
+                ],
+            )
+            for c in project.components
+        ]
+        return GraphOut(
+            root_component=project.root_component,
+            components=components,
+            cycles=cycles,
+            construction_order=None if cycles else graph.construction_order(),
+            diagnostics=build_service.validate(project),
+        )
 
     @app.post("/projects/{project_id}/validate")
     def validate_project(project_id: str) -> ValidationOut:
