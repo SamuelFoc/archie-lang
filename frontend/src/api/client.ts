@@ -1,8 +1,13 @@
 import type {
+  Build,
+  BuildResponse,
   ProjectInput,
+  Provider,
   ProjectResponse,
   ProjectSummary,
+  RunResult,
   ValidationIssue,
+  ValidationResponse,
 } from "./types";
 
 const BASE = "/api";
@@ -19,7 +24,8 @@ export class ApiError extends Error {
 function describeIssues(detail: unknown): string[] {
   if (typeof detail === "string") return [detail];
   if (!Array.isArray(detail)) return [];
-  return (detail as ValidationIssue[]).map((issue) => {
+  return (detail as (ValidationIssue | string)[]).map((issue) => {
+    if (typeof issue === "string") return issue;
     // Drop the leading "body" segment FastAPI adds.
     const loc = issue.loc.filter((part) => part !== "body").join(".");
     return loc ? `${loc}: ${issue.msg}` : issue.msg;
@@ -62,5 +68,20 @@ export const api = {
     request<ProjectResponse>(`/projects/${encodeURIComponent(id)}`, {
       method: "PUT",
       body: JSON.stringify(project),
+    }),
+  getProvider: () => request<Provider>("/provider"),
+  validateProject: (id: string) =>
+    request<ValidationResponse>(`/projects/${encodeURIComponent(id)}/validate`, {
+      method: "POST",
+    }),
+  buildProject: (id: string) =>
+    request<BuildResponse>(`/projects/${encodeURIComponent(id)}/build`, {
+      method: "POST",
+    }),
+  getBuild: (id: string) => request<Build>(`/builds/${encodeURIComponent(id)}`),
+  runBuild: (id: string, args: Record<string, unknown>) =>
+    request<RunResult>(`/builds/${encodeURIComponent(id)}/run`, {
+      method: "POST",
+      body: JSON.stringify({ arguments: args }),
     }),
 };

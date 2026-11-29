@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, api } from "./api/client";
+import type { BuildStatus } from "./BuildPanel";
+import { BuildPanel } from "./BuildPanel";
 import { ComponentEditor } from "./ComponentEditor";
-import type { Component, Project, ProjectSummary } from "./api/types";
+import type { Build, Component, Project, ProjectSummary, RunResult } from "./api/types";
 
 interface Notice {
   kind: "error" | "info";
@@ -32,6 +34,11 @@ export default function App() {
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [provider, setProvider] = useState<string | null>(null);
+  const [status, setStatus] = useState<BuildStatus>({ kind: "idle" });
+  const [build, setBuild] = useState<Build | null>(null);
+  const [runResult, setRunResult] = useState<RunResult | null>(null);
+  const [running, setRunning] = useState(false);
 
   const dirty = draft !== null && JSON.stringify(draft) !== savedJson;
 
@@ -45,6 +52,10 @@ export default function App() {
 
   useEffect(() => {
     void refreshProjects();
+    api
+      .getProvider()
+      .then((p) => setProvider(p.name))
+      .catch(() => setProvider(null));
   }, [refreshProjects]);
 
   const loaded = (id: string, project: Project) => {
@@ -86,6 +97,13 @@ export default function App() {
     setNotice(null);
     setDraft(null);
     setProjectId(id);
+    resetBuild();
+  };
+
+  const resetBuild = () => {
+    setStatus({ kind: "idle" });
+    setBuild(null);
+    setRunResult(null);
   };
 
   const createProject = async (event: React.FormEvent) => {
@@ -96,6 +114,7 @@ export default function App() {
     try {
       const created = await api.createProject(name);
       loaded(created.id, created.project);
+      resetBuild();
       setNewName("");
       setNotice({ kind: "info", message: `Created project “${name}”.` });
       await refreshProjects();
@@ -106,18 +125,68 @@ export default function App() {
     }
   };
 
-  const save = async () => {
-    if (!draft || !projectId) return;
-    setBusy(true);
+  // Saves the draft; returns false if saving failed (notice is shown).
+  const persist = async (): Promise<boolean> => {
+    if (!draft || !projectId) return false;
     try {
       const saved = await api.saveProject(projectId, draft);
       loaded(saved.id, saved.project);
-      setNotice({ kind: "info", message: "Saved." });
       await refreshProjects();
+      return true;
+    } catch (error) {
+      setNotice(toNotice(error));
+      return false;
+    }
+  };
+
+  const save = async () => {
+    setBusy(true);
+    if (await persist()) setNotice({ kind: "info", message: "Saved." });
+    setBusy(false);
+  };
+
+  // Validate and Build operate on saved source, so unsaved edits are saved first.
+  const withSavedProject = async (action: (id: string) => Promise<void>) => {
+    if (!projectId) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      if (dirty && !(await persist())) return;
+      await action(projectId);
     } catch (error) {
       setNotice(toNotice(error));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const validate = () =>
+    withSavedProject(async (id) => {
+      const result = await api.validateProject(id);
+      setStatus({ kind: "validated", ...result });
+    });
+
+  const buildProject = () =>
+    withSavedProject(async (id) => {
+      const result = await api.buildProject(id);
+      setStatus({ kind: "built", success: result.success, diagnostics: result.diagnostics });
+      if (result.build) {
+        setBuild(result.build);
+        setRunResult(null);
+      }
+    });
+
+  const run = async (args: Record<string, unknown>) => {
+    if (!build) return;
+    setRunning(true);
+    setNotice(null);
+    try {
+      setRunResult(await api.runBuild(build.manifest.id, args));
+    } catch (error) {
+      setRunResult(null);
+      setNotice(toNotice(error));
+    } finally {
+      setRunning(false);
     }
   };
 
@@ -174,6 +243,17 @@ export default function App() {
         >
           Save
         </button>
+        <button type="button" onClick={validate} disabled={!draft || busy}>
+          Validate
+        </button>
+        <button type="button" onClick={buildProject} disabled={!draft || busy}>
+          Build
+        </button>
+        {provider && (
+          <span className="badge provider" title="Active implementation provider">
+            Provider: {provider === "demo" ? "Demo" : provider}
+          </span>
+        )}
       </header>
 
       {notice && (
@@ -226,6 +306,15 @@ export default function App() {
             </div>
           )}
         </main>
+        {draft && (
+          <BuildPanel
+            status={status}
+            build={build}
+            runResult={runResult}
+            running={running}
+            onRun={run}
+          />
+        )}
       </div>
     </div>
   );

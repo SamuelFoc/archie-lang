@@ -172,3 +172,10 @@ The core models can parse and serialize the example. A subsequent loader and sem
   (defaulting to `""`) so incomplete programs can be saved from the IDE. The
   nonblank requirement moved from structural validation to build-time semantic
   validation (Layer 2). Saved files always include every field.
+- **v0.0.2 (Layer 2):** Compilation of single-component programs. Root
+  components with dependencies are rejected (`dependencies_unsupported`) until
+  Layer 3. The Python target additionally reserves `json`, `sys`, `math`,
+  `traceback` and `main` (used by the generated entry point) besides Python
+  keywords. At the run boundary a Float argument may be given as a whole JSON
+  number (JSON cannot distinguish `3` from `3.0`); it is converted to Float.
+  Booleans are never accepted as Integer or Float.

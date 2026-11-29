@@ -1,0 +1,86 @@
+"""Storage of successful builds, separate from project source.
+
+<builds root>/<build id>/manifest.json   build metadata
+<builds root>/<build id>/src/*.py        generated source
+"""
+
+import re
+import uuid
+from datetime import UTC
+from datetime import datetime
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from archie.core.models import ArchieType
+from archie.core.models import Parameter
+
+_BUILD_ID = re.compile(r"^[0-9a-f]{32}$")
+
+
+class BuildNotFoundError(LookupError):
+    pass
+
+
+class BuildManifest(BaseModel):
+    id: str
+    project_id: str
+    project_name: str
+    created_at: datetime
+    provider: str
+    target: str
+    root_component: str
+    entry_method: str
+    entry_parameters: list[Parameter]
+    entry_returns: ArchieType
+    files: list[str]
+
+
+class Build(BaseModel):
+    manifest: BuildManifest
+    sources: dict[str, str]
+
+
+class BuildStore:
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+
+    def source_dir(self, build_id: str) -> Path:
+        return self._path(build_id) / "src"
+
+    def _path(self, build_id: str) -> Path:
+        if not _BUILD_ID.fullmatch(build_id):
+            raise BuildNotFoundError(build_id)
+        return self.root / build_id
+
+    def create(self, files: dict[str, str], **manifest_fields) -> Build:
+        manifest = BuildManifest(
+            id=uuid.uuid4().hex,
+            created_at=datetime.now(UTC),
+            files=sorted(files),
+            **manifest_fields,
+        )
+        path = self._path(manifest.id)
+        src = path / "src"
+        src.mkdir(parents=True)
+        for name, content in files.items():
+            (src / name).write_text(content, encoding="utf-8")
+        # Written last: a build without a manifest is incomplete and ignored.
+        (path / "manifest.json").write_text(
+            manifest.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
+        return Build(manifest=manifest, sources=files)
+
+    def get(self, build_id: str) -> Build:
+        path = self._path(build_id)
+        try:
+            manifest = BuildManifest.model_validate_json(
+                (path / "manifest.json").read_text(encoding="utf-8")
+            )
+        except FileNotFoundError:
+            raise BuildNotFoundError(build_id) from None
+        sources = {
+            name: (path / "src" / name).read_text(encoding="utf-8")
+            for name in manifest.files
+        }
+        return Build(manifest=manifest, sources=sources)

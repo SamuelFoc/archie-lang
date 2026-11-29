@@ -20,3 +20,10 @@ export type ValidationIssue = Schemas["ValidationError"];
 export const ARCHIE_TYPES: readonly ArchieType[] = archieTypeValues;
 // Editor convenience only: the backend still rejects Void parameters.
 export const PARAMETER_TYPES = ARCHIE_TYPES.filter((t) => t !== "Void");
+
+export type Diagnostic = Schemas["Diagnostic"];
+export type ValidationResponse = Schemas["ValidationOut"];
+export type BuildResponse = Schemas["BuildOut"];
+export type Build = Schemas["Build"];
+export type RunResult = Schemas["RunResult"];
+export type Provider = Schemas["ProviderOut"];

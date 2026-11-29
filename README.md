@@ -6,13 +6,16 @@ behavior; implementations are generated build artifacts.
 
 - Language specification: [docs/language-spec.md](docs/language-spec.md)
 - Roadmap: [docs/implementation-plan.md](docs/implementation-plan.md)
-- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.1 (Layer 1)**:
-  create, edit, save and reopen projects in a browser IDE. No compilation yet.
+- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.2 (Layer 2)**:
+  author a single-component program in the browser, build it to Python with
+  the Demo provider, and run it in an isolated Docker container.
 
 ## Requirements
 
 - Python 3.13+ and [uv](https://docs.astral.sh/uv/)
 - Node.js 20+ and npm
+- Docker (Docker Desktop on macOS), running, to execute programs. The runtime
+  image `python:3.13-slim` is pulled on first run.
 
 ## Start Archie locally
 
@@ -43,7 +46,8 @@ see [.env.example](.env.example)). API docs: http://127.0.0.1:8000/docs.
 ## Tests and checks
 
 ```sh
-# Backend: storage, workspace and API tests, lint, format
+# Backend: storage, API, compiler and runtime tests, lint, format
+# (Docker tests are skipped when Docker is not running)
 cd backend
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
@@ -58,6 +62,15 @@ npm run build
 npx playwright install chromium   # first time only
 npm run test:e2e
 ```
+
+## Demo provider
+
+Layer 2 has no LLM. The Demo provider generates real Python only for these
+behavior descriptions, and reports a compilation error for anything else:
+
+- `Return the string "<text>".`
+- `Return the supplied parameter.` (one parameter, same type as the return)
+- `Return a friendly greeting using the supplied name.` (one String parameter)
 
 ## Frontend API types
 
@@ -77,11 +90,14 @@ npm run generate:api   # writes openapi.json and src/api/schema.ts
 
 ```text
 backend/src/archie/core/    models (Pydantic), ProjectStorage, Workspace
+backend/src/archie/compiler/ provider interface, Demo provider, Python target, build store
+backend/src/archie/runtime/ Docker runner
+backend/src/archie/services/ validate / build / run orchestration
 backend/src/archie/api/     FastAPI app, OpenAPI export
 backend/tests/              pytest
 frontend/src/               React + TypeScript IDE
 frontend/src/api/           generated schema, typed client
 frontend/e2e/               Playwright tests
 examples/hello-world/       example project (two components)
-workspace/                  projects created in the IDE (git-ignored)
+workspace/                  projects created in the IDE, builds in workspace/.builds (git-ignored)
 ```

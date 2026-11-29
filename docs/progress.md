@@ -4,9 +4,63 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 1 — The first usable IDE (v0.0.1): implemented, awaiting user testing.**
-Next: Layer 2 (compile and run Hello World). Do not start it until the user has
-tested Layer 1.
+**Layer 2 — Compile and run Hello World (v0.0.2): implemented, awaiting user
+testing.** Layer 1 was tested by the user and committed.
+Next: Layer 3 (component composition). Do not start it until the user has
+tested Layer 2.
+
+## Layer 2 — done
+
+Backend:
+- `core/diagnostics.py` — `Diagnostic {severity, code, message, component_id,
+  method}`.
+- `core/validation.py` — semantic checks: duplicate component names, blank
+  responsibilities/behaviors, missing root, missing entry method, root
+  dependencies (unsupported until Layer 3).
+- `compiler/provider.py` — `ImplementationProvider` protocol:
+  `implement(ImplementationRequest{target, component, method}) ->
+  Implementation{body, imports}`; raises `UnsupportedBehaviorError`.
+- `compiler/demo_provider.py` — `DemoImplementationProvider` (`name="demo"`).
+  Recognizes exactly: `Return the string "<text>".`, `Return the supplied
+  parameter.`, `Return a (friendly) greeting using the supplied name.`
+  (case/whitespace/trailing period/curly quotes normalized). Checks the
+  signature fits; rejects everything else.
+- `compiler/python_target.py` — Python keyword/reserved-name checks;
+  deterministic generation of `<component_id>.py` (class, typed signatures,
+  descriptions as comments, provider bodies) and `archie_main.py` (reads JSON
+  args from stdin, calls the entry method, checks the return type, prints a
+  `__ARCHIE_RESULT__{json}` envelope after program output).
+- `compiler/builds.py` — `BuildStore`: `<workspace>/.builds/<uuid hex>/`
+  `manifest.json` + `src/`. Only successful builds are stored; builds are
+  never overwritten (override root with `ARCHIE_BUILDS`).
+- `runtime/docker.py` — `DockerRunner`: `docker run --rm --network none
+  --user 65534:65534 --read-only --cap-drop ALL --security-opt
+  no-new-privileges --memory 128m --cpus 1 --pids-limit 64 --tmpfs /tmp`,
+  source bind-mounted read-only, no host env. Timeout (default 10 s,
+  `ARCHIE_RUN_TIMEOUT`) kills the container. Image `python:3.13-slim`
+  (`ARCHIE_RUNTIME_IMAGE`), pulled on first use. Output capped at 64 KB.
+  `RunResult {status: success|error|timeout|unavailable, value, error, stdout,
+  stderr, exit_code, duration_ms}`.
+- `services/builds.py` — validate (language + Python target checks), build,
+  argument type checks, run.
+- API: `GET /provider`, `POST /projects/{id}/validate`,
+  `POST /projects/{id}/build` (→ `{success, diagnostics, build}`; HTTP 200 even
+  when the build fails), `GET /builds/{id}`, `POST /builds/{id}/run`
+  (`{arguments}`; bad arguments → 422).
+
+Frontend:
+- Toolbar: Validate, Build, "Provider: Demo" badge. Validate/Build save
+  unsaved edits first (they operate on saved source).
+- `src/BuildPanel.tsx` (right panel): build/validation status and
+  diagnostics; Run section with inputs derived from the build's entry
+  parameters (text, number, checkbox); run result, stdout, stderr, duration;
+  read-only generated Python with file tabs.
+
+Verification (2026-11-29, Docker 29.9.3): backend 79 pytest tests pass,
+including real Docker tests (hello world, greeting, no network, read-only
+filesystem, uid 65534, no host env, return-type enforcement, timeout); ruff
+clean; frontend typecheck, 8 Vitest tests, build, and 4 Playwright e2e tests
+(the Layer 2 demo runs in Docker) pass. Docker tests skip if Docker is absent.
 
 ## Layer 1 — done
 
@@ -69,12 +123,15 @@ save, reload, verify).
 
 ## Known limitations
 
+- Layer 2: only the root component is compiled; dependencies are rejected.
+- The build panel shows the last build of this browser session; build
+  history and staleness markers arrive in Layer 5.
+- Runs are synchronous HTTP requests (first run may pull the Docker image,
+  which can take a while).
+
 - Only the root Application component is editable; creating components and
   dependencies is Layer 3. Existing dependencies are preserved on save but not
   shown.
-- No semantic validation (Layer 2): e.g. the entry method `run` need not exist.
 - Last write wins; no concurrent-edit detection.
 - No project rename-of-ID or deletion endpoints (not required yet).
 - Pytest warns that Starlette's TestClient prefers `httpx2`; harmless.
-- `npm run check:api` needs a git commit to diff against; the repository has
-  no commits yet.
