@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+*.tsbuildinfo
+
+# Environment
+.env
+
+# User projects created through the IDE
+workspace/*
+!workspace/.gitkeep
+
+.DS_Store
+
+# Local Claude Code settings (contain machine/org-specific config)
+.claude/

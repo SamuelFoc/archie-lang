@@ -1,0 +1,174 @@
+# Archie language specification
+
+Version: 0.1 (draft)
+
+## 1. Purpose
+
+Archie is an architecture-first software specification language. The programmer defines components, their responsibilities, dependencies and method contracts. A compiler synthesizes implementations in a selected target language. Generated code is a build artifact, not the source of truth.
+
+Archie has no user-authored method bodies, operators, control-flow statements or execution diagrams. Dependency views are derived from declarations, never separately maintained.
+
+## 2. Scope
+
+Version 0.1 targets local, synchronous, single-process programs with Python as the first compilation target. The language model is target-independent. The initial core does not invoke an LLM or execute code.
+
+Every executable unit is a Component. A Project is a container for component definitions and an entry-point reference. Types, methods and dependencies describe contracts; they are not executable units themselves.
+
+## 3. Source representation
+
+A project directory contains `archie.json` and a `components/` directory. Each component is stored in its own JSON file. UTF-8 JSON is the canonical interchange format; whitespace, object-key order and component filenames have no semantic meaning. Files in `components/` must contain one component definition each. The loader combines the manifest and component files into a Project model. The same combined model can be exchanged with a future HTTP API.
+
+Manifest fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| schema_version | integer | Required; currently 1 |
+| name | string | Human-readable project name |
+| root_component | identifier | Stable ID of the root component |
+| entry_method | identifier | Name of a public method on the root |
+
+Example `archie.json`:
+
+```json
+{
+  "schema_version": 1,
+  "name": "Hello World",
+  "root_component": "application",
+  "entry_method": "run"
+}
+```
+
+## 4. Component
+
+A component is a reusable unit of responsibility analogous to a class. A component definition is not an instance.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| id | component ID | Stable identity within the project |
+| name | identifier | Human-facing, target-neutral symbolic name |
+| description | string | Responsibility and behavioral context; may be blank in drafts |
+| dependencies | array of Dependency | Named references to other components; defaults to empty |
+| methods | array of Method | Public callable contracts; defaults to empty |
+
+Component IDs must not change when a component is renamed. Multiple consumers may refer to the same component ID. Component names must be unique within a project in v0.1. A component may have no methods while being authored; the selected entry method must exist for a valid build.
+
+## 5. Dependency
+
+A dependency declares a component instance available to the consumer.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| name | identifier | Local alias through which methods access the dependency |
+| component_id | component ID | Referenced component definition |
+
+Every method of a component may call its own public methods and public methods of its direct dependencies. It cannot directly access transitive or unrelated components. Dependencies do not prescribe call order, frequency or conditions. These are implementation decisions governed by behavioral specifications.
+
+A component may declare several distinct aliases for the same component ID; in v0.1 those aliases resolve to the same instance. A dependency alias must not collide with a method name in its owning component.
+
+## 6. Method
+
+A method defines behavior, not an implementation.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| name | identifier | Public method name, unique within its component |
+| parameters | array of Parameter | Ordered input signature; defaults to empty |
+| returns | type | Required return type |
+| description | string | Behavioral specification; may be blank in drafts |
+
+A Parameter has `name` and `type` fields. Names must be unique within the method. Overloads, optional/default arguments, variadic arguments and explicit receivers are not supported. The compiler supplies the receiver when required by the target.
+
+Descriptions may be blank while a program is being drafted (see §9), but must be nonempty for a build. They should state outcomes, edge cases and guarantees. They are natural language, not formally executable predicates. If a method description contradicts its signature or other contracts, the compiler should report the conflict rather than silently change the contract. Successful code generation is not proof of behavioral correctness.
+
+## 7. Types
+
+| Archie type | Meaning | Python mapping |
+| --- | --- | --- |
+| String | Unicode text | str |
+| Integer | Arbitrary-precision signed integer | int |
+| Float | Finite binary64 floating-point value | float |
+| Boolean | True or false | bool |
+| Void | No result | None |
+
+Void is allowed only as a return type. There are no implicit conversions specified by Archie. Boundary values must match the declared type (Boolean is not Integer). Integer-to-Float conversion is not automatic. NaN and infinity are outside the v0.1 value domain. String length semantics, rounding and similar behavior should be described when significant. Lists, records, nullable types and generics are deferred.
+
+## 8. Project and dependency semantics
+
+A Project combines the manifest fields and an array of Component definitions. The root component identifies the application. Its entry method defines the input and output contract for execution.
+
+Construction dependencies form a directed acyclic graph (consumer to dependency). A compiler constructs dependencies before consumers, with one instance per reachable component ID per application invocation. Aliases refer to those instances. No explicit constructors, lifecycle policies or user-declared persistent state are exposed in v0.1. Generated implementations may use local variables and private helpers but must not introduce hidden persistent application state.
+
+The root's reachable dependency closure determines which components are built and executed. Unreachable components may exist as drafts or reusable definitions; they are not compiled. All saved definitions must satisfy structural schemas. Before a build, semantic validation checks the entire project, including unreachable definitions, in this initial version.
+
+## 9. Validation
+
+Structural validation (Pydantic): required fields, strict JSON-compatible field types, known type names, nonblank project name, identifier syntax, local duplicate names, alias/method collisions, no Void inputs and rejection of unknown fields.
+
+Project-level semantic validation (separate service, not part of the core models): nonblank component and method descriptions, unique component IDs and names, all dependency references resolved, valid root and entry method, no self-dependencies or construction cycles, and a dependency-first build order. The build planner filters that order to the root closure. Unknown references must be rejected before topological sorting.
+
+Identifiers use ASCII letters or underscore followed by ASCII letters, digits or underscore. Double-leading underscores and the reserved receiver name `self` are forbidden. Component IDs use lowercase letters/digits with optional single hyphen or underscore separators and start with a letter. Target-specific reserved words and emitted-symbol collisions are checked by the target adapter; the source schema does not depend on Python's keyword list.
+
+## 10. Compilation contract (future milestone)
+
+The deterministic compiler owns class structures, signatures, imports, instance construction and dependency wiring. An LLM synthesizes method implementations using the component responsibility, method specification, local contracts and immediate dependency contracts. Generated code may use loops, operators and other target-language features internally.
+
+The compiler must reject undeclared application dependencies rather than silently extending the architecture. Prompt instructions alone cannot enforce this. Static checks and isolated execution are required; neither constitutes a complete correctness proof. Initially allow only controlled standard-library imports and no external side effects. Run generated code without network access, secrets or unrestricted host filesystem access, under resource and time limits.
+
+A later incremental compiler should hash all actual semantic generation inputs, including dependency contracts, target, prompt/compiler versions and model configuration. Cache successful implementations and retain build manifests with artifact hashes. A changed dependency implementation does not require regenerating a consumer if its generation inputs are unchanged, but affected behavior should be retested.
+
+## 11. First example
+
+`components/greeter.json`:
+
+```json
+{
+  "id": "greeter",
+  "name": "Greeter",
+  "description": "Produce friendly greetings.",
+  "dependencies": [],
+  "methods": [
+    {
+      "name": "greet",
+      "parameters": [{"name": "name", "type": "String"}],
+      "returns": "String",
+      "description": "Return exactly Hello, followed by a space, the supplied name and an exclamation mark."
+    }
+  ]
+}
+```
+
+`components/application.json`:
+
+```json
+{
+  "id": "application",
+  "name": "Application",
+  "description": "Provide the greeting application entry point.",
+  "dependencies": [{"name": "greeter", "component_id": "greeter"}],
+  "methods": [
+    {
+      "name": "run",
+      "parameters": [{"name": "name", "type": "String"}],
+      "returns": "String",
+      "description": "Call greeter.greet with the supplied name and return its result unchanged."
+    }
+  ]
+}
+```
+
+Expected construction order: greeter, application. Expected result for entry input `{"name":"Alice"}`: `"Hello, Alice!"`.
+
+## 12. Explicitly deferred
+
+Interfaces and polymorphic bindings, custom types, state declarations, configuration, advanced lifecycles, asynchronous methods, external capabilities, structured tests, multiple target adapters, compiler implementation and the React/FastAPI IDE. No conventional programming syntax is planned as an escape hatch.
+
+## 13. First milestone acceptance criteria
+
+The core models can parse and serialize the example. A subsequent loader and semantic validator can resolve all references, find direct and reverse dependencies, reject duplicate identities and cycles, locate the entry method and return the dependency-first build order. No LLM, generated code or web service is necessary for this milestone.
+
+## 14. Change log
+
+- **v0.0.1 (Layer 1):** Component and method `description` fields may be blank
+  (defaulting to `""`) so incomplete programs can be saved from the IDE. The
+  nonblank requirement moved from structural validation to build-time semantic
+  validation (Layer 2). Saved files always include every field.

@@ -1,0 +1,37 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { defineConfig, devices } from "@playwright/test";
+
+// End-to-end tests run the real FastAPI backend against a throwaway workspace.
+const workspace = mkdtempSync(join(tmpdir(), "archie-e2e-"));
+const backendPort = 8765;
+const frontendPort = 5174;
+
+export default defineConfig({
+  testDir: "./e2e",
+  fullyParallel: false,
+  workers: 1,
+  reporter: "list",
+  use: {
+    baseURL: `http://127.0.0.1:${frontendPort}`,
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: [
+    {
+      command: `uv run --quiet uvicorn archie.api.app:create_app --factory --port ${backendPort}`,
+      cwd: "../backend",
+      url: `http://127.0.0.1:${backendPort}/projects`,
+      env: { ARCHIE_WORKSPACE: workspace },
+      reuseExistingServer: false,
+    },
+    {
+      command: `npx vite --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+      url: `http://127.0.0.1:${frontendPort}`,
+      env: { ARCHIE_BACKEND_URL: `http://127.0.0.1:${backendPort}` },
+      reuseExistingServer: false,
+    },
+  ],
+});

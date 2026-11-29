@@ -1,0 +1,24 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Entry point of the greeting application.",
+    "dependencies": [
+        {
+            "name": "greeter",
+            "component_id": "greeter"
+        }
+    ],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [
+                {
+                    "name": "name",
+                    "type": "String"
+                }
+            ],
+            "returns": "String",
+            "description": "Call greeter.greet with the supplied name and return its result unchanged."
+        }
+    ]
+}

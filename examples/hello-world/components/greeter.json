@@ -1,0 +1,19 @@
+{
+    "id": "greeter",
+    "name": "Greeter",
+    "description": "Produce friendly greetings.",
+    "dependencies": [],
+    "methods": [
+        {
+            "name": "greet",
+            "parameters": [
+                {
+                    "name": "name",
+                    "type": "String"
+                }
+            ],
+            "returns": "String",
+            "description": "Return exactly 'Hello, ' followed by the supplied name and an exclamation mark."
+        }
+    ]
+}
