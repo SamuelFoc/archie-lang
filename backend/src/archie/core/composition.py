@@ -63,14 +63,30 @@ class Resolved:
 
 
 class Resolver:
-    def __init__(self, project: Project) -> None:
+    """Resolves dependencies through one composition (`default` or a named
+    one, e.g. `testing`)."""
+
+    def __init__(self, project: Project, composition: str = "default") -> None:
         self.project = project
+        self.composition_name = composition
+        chosen = project.composition_named(composition)
         self.components = {c.id: c for c in project.components}
         self.interfaces = {i.id: i for i in project.interfaces}
-        self.instances = {i.id: i for i in project.composition.instances}
+        self.instances = {i.id: i for i in chosen.instances}
         self.bindings: dict[str, Binding] = {}
-        for b in project.composition.bindings:
+        for b in chosen.bindings:
             self.bindings.setdefault(normalize_binding_type(b.type), b)
+
+    def implementers(self, interface_id: str) -> list[Component]:
+        return [c for c in self.project.components if interface_id in c.implements]
+
+    def automatic_binding(self, interface_id: str) -> str | None:
+        """Without a binding, an interface with exactly one implementing
+        component resolves to that component (its default instance)."""
+        if interface_id in self.bindings:
+            return None
+        candidates = self.implementers(interface_id)
+        return candidates[0].id if len(candidates) == 1 else None
 
     def node(self, node_id: str) -> Node | None:
         if node_id in self.components:
@@ -104,7 +120,8 @@ class Resolver:
             if binding is None or binding.targets is None:
                 raise ResolutionError(
                     "unbound_interface",
-                    f"Map[String, {interface.name}] is not bound in the composition",
+                    f"Map[String, {interface.name}] is not bound in the "
+                    f"{self.composition_name} composition",
                 )
             return Resolved(
                 nodes={k: self._concrete(v) for k, v in binding.targets.items()},
@@ -114,9 +131,19 @@ class Resolver:
             interface = self.interfaces[target]
             binding = self.bindings.get(target)
             if binding is None or binding.target is None:
+                automatic = self.automatic_binding(target)
+                if automatic is not None:
+                    return Resolved(node=automatic, interface=interface)
+                candidates = [c.name for c in self.implementers(target)]
+                hint = (
+                    f" (implementations: {', '.join(candidates)}; choose one with bind)"
+                    if candidates
+                    else " and no component implements it"
+                )
                 raise ResolutionError(
                     "unbound_interface",
-                    f"interface {interface.name} is not bound in the composition",
+                    f"interface {interface.name} is not bound in the "
+                    f"{self.composition_name} composition{hint}",
                 )
             return Resolved(node=self._concrete(binding.target), interface=interface)
         return Resolved(node=self._concrete(target))

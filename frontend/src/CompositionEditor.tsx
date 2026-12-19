@@ -9,6 +9,9 @@ import { suggestId } from "./ids";
 
 interface CompositionEditorProps {
   project: Project;
+  /** "default" (composition.json) or a named composition such as "testing". */
+  name?: string;
+  onDelete?: () => void;
   takenIds: string[];
   onChange: (composition: Composition) => void;
   onNavigate: (id: string) => void;
@@ -20,8 +23,16 @@ const MAP = /^Map\[String, ?(.+)\]$/;
  * How the program is assembled: `instance` lines (separately configured
  * components) and `bind` lines (which implementation fills an interface).
  */
-export function CompositionEditor({ project, takenIds, onChange, onNavigate }: CompositionEditorProps) {
-  const composition = project.composition;
+export function CompositionEditor({
+  project,
+  name = "default",
+  onDelete,
+  takenIds,
+  onChange,
+  onNavigate,
+}: CompositionEditorProps) {
+  const composition =
+    name === "default" ? project.composition : (project.compositions[name] ?? project.composition);
   const [adding, setAdding] = useState<string | null>(null);
   const end = () => setAdding(null);
   const components = new Map(project.components.map((c) => [c.id, c]));
@@ -74,7 +85,20 @@ export function CompositionEditor({ project, takenIds, onChange, onNavigate }: C
     <article className="class-card" aria-label="Composition">
       <header className="class-header">
         <span className="keyword">composition</span>
+        <span className="class-name composition-name">{name}</span>
         <span className="muted composition-hint">how the program is assembled</span>
+        <span className="spacer" />
+        {onDelete && (
+          <button
+            type="button"
+            className="icon danger"
+            onClick={onDelete}
+            aria-label="Delete composition"
+            title="Delete composition"
+          >
+            🗑
+          </button>
+        )}
       </header>
 
       <section className="class-section" aria-label="Instances">
@@ -215,6 +239,23 @@ export function CompositionEditor({ project, takenIds, onChange, onNavigate }: C
             </div>
           );
         })}
+        {project.interfaces
+          .filter((i) => !bound.has(i.id))
+          .map((i) => {
+            const only = project.components.filter((c) => c.implements.includes(i.id));
+            if (only.length !== 1) return null;
+            return (
+              <div className="decl automatic-binding" key={`auto-${i.id}`}>
+                <span className="decl-keyword">bind</span>
+                <span className="type bound-type">{i.name}</span>
+                <span className="punct arrow">→</span>
+                <span className="type bound-type">{only[0]?.name}</span>
+                <span className="muted automatic-note" title="The only implementation is used automatically. Add a bind to choose another one.">
+                  automatic
+                </span>
+              </div>
+            );
+          })}
         {adding === "bind" && typeOptions.some((o) => !bound.has(o.value)) && (
           <div className="decl draft" onBlur={draftBlur(end)}>
             <span className="decl-keyword">bind</span>

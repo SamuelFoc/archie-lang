@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
   Build,
@@ -7,6 +7,7 @@ import type {
   Diagnostic,
   Parameter,
   RunResult,
+  TestReport,
 } from "./api/types";
 import { displayType } from "./typeOptions";
 import type { ConsoleState, MethodProgress } from "./buildConsole";
@@ -222,6 +223,11 @@ interface BuildPanelProps {
   running: boolean;
   onRun: (args: Record<string, unknown>) => void;
   onClose?: () => void;
+  /** Layer 9: Run / Tests tabs and the last test report. */
+  tab?: "run" | "tests";
+  onTab?: (tab: "run" | "tests") => void;
+  testReport?: TestReport | null;
+  onOpenTest?: (ownerId: string) => void;
 }
 
 /** The Run panel at the bottom (like a terminal): inputs left, result right. */
@@ -234,14 +240,36 @@ export function BuildPanel({
   running,
   onRun,
   onClose,
+  tab = "run",
+  onTab,
+  testReport = null,
+  onOpenTest,
 }: BuildPanelProps) {
   const manifest = build?.manifest ?? null;
   const show = (type: string) => displayType(type, manifest?.dataclasses ?? []);
   const parameters = manifest?.entry_parameters ?? [];
   const [inputs, setInputs] = useState<Record<string, InputValue>>({});
 
+  // A new build resets the inputs, but keeps what was typed for parameters
+  // whose name and type did not change (e.g. when switching builds).
+  const previousParameters = useRef<Parameter[]>([]);
   useEffect(() => {
-    setInputs(initialInputs(manifest?.entry_parameters ?? [], manifest?.dataclasses ?? []));
+    const next = manifest?.entry_parameters ?? [];
+    const fresh = initialInputs(next, manifest?.dataclasses ?? []);
+    const kept = new Set(
+      previousParameters.current
+        .filter((p) => next.some((n) => n.name === p.name && n.type === p.type))
+        .map((p) => p.name),
+    );
+    previousParameters.current = next;
+    setInputs((current) =>
+      Object.fromEntries(
+        Object.entries(fresh).map(([name, value]) => [
+          name,
+          kept.has(name) && name in current ? (current[name] ?? value) : value,
+        ]),
+      ),
+    );
   }, [manifest]);
 
   const run = () =>
@@ -254,7 +282,31 @@ export function BuildPanel({
   return (
     <section className="run-panel" aria-label="Run panel">
       <header className="run-panel-header">
-        <h3>Run</h3>
+        {onTab ? (
+          <div className="run-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "run"}
+              className={tab === "run" ? "active" : ""}
+              onClick={() => onTab("run")}
+            >
+              Run
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "tests"}
+              className={tab === "tests" ? "active" : ""}
+              onClick={() => onTab("tests")}
+            >
+              Tests
+              {testReport ? ` ${testReport.summary.passed}/${testReport.summary.total}` : ""}
+            </button>
+          </div>
+        ) : (
+          <h3>Run</h3>
+        )}
         {manifest && (
           <span className="muted run-signature">
             {manifest.entry_method}(
@@ -307,7 +359,9 @@ export function BuildPanel({
           </button>
         )}
       </header>
-      {!build || !manifest ? (
+      {tab === "tests" ? (
+        <TestReportView report={testReport} onOpen={onOpenTest} />
+      ) : !build || !manifest ? (
         <p className="muted run-empty">Build the project to run it.</p>
       ) : (
         <div className="run-body">
@@ -358,6 +412,51 @@ export function BuildPanel({
         </div>
       )}
     </section>
+  );
+}
+
+function TestReportView({
+  report,
+  onOpen,
+}: {
+  report: TestReport | null;
+  onOpen: ((ownerId: string) => void) | undefined;
+}) {
+  if (!report) {
+    return <p className="muted run-empty">Press Test to build and run all tests.</p>;
+  }
+  const { summary } = report;
+  const problems = report.results.filter((r) => r.status !== "passed");
+  return (
+    <div className="test-report" aria-label="Test report">
+      <p className={summary.failed + summary.errors > 0 ? "result-error" : "result-ok"}>
+        {summary.passed} of {summary.total} passed
+        {summary.failed ? ` · ${summary.failed} failed` : ""}
+        {summary.errors ? ` · ${summary.errors} errors` : ""}
+        {summary.skipped ? ` · ${summary.skipped} skipped` : ""}
+        <span className="muted"> · {report.composition} composition · {summary.duration_ms} ms</span>
+      </p>
+      {summary.total === 0 && <p className="muted">No tests yet. Add one with ✓+ on a method.</p>}
+      <ul>
+        {problems.map((r, i) => (
+          <li key={i} className={r.status}>
+            <button type="button" className="link" onClick={() => onOpen?.(r.owner_id)}>
+              {r.owner}.{r.method}
+            </button>
+            <span>"{r.name}"</span>
+            {r.status === "failed" ? (
+              <span className="result-error">
+                expected {JSON.stringify(r.expected)}, got {JSON.stringify(r.actual)}
+              </span>
+            ) : (
+              <span className={r.status === "skipped" ? "muted" : "result-error"}>
+                {r.status}: {r.error}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

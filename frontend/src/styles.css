@@ -610,3 +610,35 @@ button.icon.toolbar-icon:hover:not(:disabled), button.icon.toolbar-icon.active {
 .build-stats { font-size: 11px; }
 .checkbox-field { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-top: 4px; }
 .checkbox-field input { margin-top: 2px; }
+
+/* Layer 9: tests under method specifications. */
+.tests { margin: 0 0 4px 24px; display: flex; flex-direction: column; gap: 1px; }
+.test-row { flex-wrap: wrap; }
+.class-card .decl-keyword.test-keyword { color: var(--syn-keyword); }
+.class-card .code-input.test-name { color: var(--syn-spec); }
+.class-card .test-method { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--syn-function); }
+.test-outcome { margin-left: 10px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.test-outcome.passed { color: var(--success); font-weight: 700; }
+.test-outcome.failed { color: var(--danger); }
+.test-outcome.error { color: var(--warning-strong); }
+.test-outcome.skipped { color: var(--muted); }
+.test-row:hover button.test-remove, .test-row button.test-remove:focus { opacity: 1; }
+.method .signature-line > button.icon.add-test {
+  position: absolute; top: 4px; right: 44px; font-size: 11px; color: var(--success);
+}
+.automatic-binding { opacity: 0.6; }
+.automatic-note { margin-left: 10px; font-size: 11px; font-style: italic; }
+.composition-name { font-size: 18px !important; }
+.run-tabs { display: flex; gap: 2px; }
+.run-tabs button { border: none; background: none; padding: 2px 8px; font-size: 12px; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid transparent; border-radius: 0; }
+.run-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+.test-report { padding: 10px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.test-report ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.test-report li { font-size: 12px; display: flex; gap: 8px; align-items: baseline; }
+.test-report li button.link { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.test-row .punct { margin: 0; }
+.test-row > .punct.colon { margin-right: 6px; }
+.test-row > .punct.arrow { margin: 0 6px; }
+.test-row .parameter > .punct.comma { margin-right: 6px; }
+.test-row .code-input { padding-left: 0; padding-right: 0; }
+.test-row .decl-keyword { margin-right: 6px; }

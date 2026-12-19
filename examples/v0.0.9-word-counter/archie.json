@@ -1,0 +1,6 @@
+{
+    "schema_version": 1,
+    "name": "Word Counter",
+    "root_component": "application",
+    "entry_method": "run"
+}

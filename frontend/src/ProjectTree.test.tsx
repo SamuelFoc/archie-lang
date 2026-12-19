@@ -10,6 +10,7 @@ const project: Project = {
   folders: ["billing"],
   interfaces: [],
   composition: { instances: [], bindings: [] },
+  compositions: {},
   components: [
     { id: "app", name: "Application", description: "", folder: "", implements: [], dependencies: [], settings: [], state: [], methods: [] },
   ],

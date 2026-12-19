@@ -9,7 +9,7 @@ from archie.core.models import Dataclass
 from archie.core.models import Method
 from archie.core.types import display
 
-PROMPT_VERSION = "6"
+PROMPT_VERSION = "7"
 
 PYTHON_TYPES = {
     "String": "str",
@@ -49,10 +49,27 @@ Rules:
   Integer; return float for Float). For Void, return nothing.
 - Follow the behavior specification precisely, including edge cases it
   mentions. Do not invent behavior that contradicts it.
+- Examples (tests) listed for the method must pass. Implement the general
+  behavior they illustrate; never special-case the example values.
 - If the specification is contradictory, or impossible to implement with
   the given signature and dependencies, do not guess: set `problem` to a
   short explanation and leave `body` empty. Otherwise set `problem` to null.
 """
+
+
+def _examples(method: Method, receiver_owner) -> list[str]:
+    """The method's declarative tests, as calls with expected results."""
+    if not method.tests:
+        return []
+    lines = []
+    for test in method.tests:
+        args = ", ".join(f"{k}={v}" for k, v in test.arguments.items())
+        call = f"{method.name}({args})"
+        if receiver_owner is not None and test.receiver.strip():
+            call = f"{test.receiver}.{call}"
+        outcome = "succeeds" if method.returns == "Void" else f"== {test.expected}"
+        lines.append(f"  - {test.name}: {call} {outcome}")
+    return ["Examples that must pass (literals in Python syntax):\n" + "\n".join(lines)]
 
 
 def _signature(method: Method, names: dict[str, str]) -> str:
@@ -132,6 +149,7 @@ def build_input(request: ImplementationRequest) -> str:
         f"Description: {' '.join(owner.description.split())}",
         role,
         "Method to implement:\n" + _contract(method, names),
+        *_examples(method, owner if request.owner_is_dataclass else None),
         f"Python signature: def {method.name}({', '.join([receiver, *params])})"
         f" -> {returns}",
         "Other methods of this "

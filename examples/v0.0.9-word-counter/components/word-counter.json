@@ -1,0 +1,18 @@
+{
+    "id": "word-counter",
+    "name": "WordCounter",
+    "description": "Count words in text.",
+    "methods": [
+        {
+            "name": "count",
+            "parameters": [{"name": "text", "type": "String"}],
+            "returns": "Integer",
+            "description": "Count non-empty whitespace-separated words in the supplied text.",
+            "tests": [
+                {"name": "two words", "arguments": {"text": "\"Hello world\""}, "expected": "2"},
+                {"name": "empty", "arguments": {"text": "\"\""}, "expected": "0"},
+                {"name": "extra spaces", "arguments": {"text": "\"  One   two  \""}, "expected": "2"}
+            ]
+        }
+    ]
+}

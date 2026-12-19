@@ -66,6 +66,7 @@ def test_unreachable_components_are_validated_but_not_compiled():
         "components/application.py",
         "components/greeter.py",
         ENTRY_FILE,
+        "archie_test_main.py",
     }
 
 

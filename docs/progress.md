@@ -4,13 +4,54 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 8 — Incremental compilation (v0.0.8): implemented, awaiting user
-testing.** Layers 1–7 and the add-line UI are committed and pushed (up to
-`3c38a38`). Next: Layer 9 (declarative method testing); start it with
-several named compositions (production/testing), which tests need.
-Open proposals from the user discussion (not built): automatic binding when
-exactly one implementation exists; one-line `instance x: Iface = C(...)`;
-per-dependency bindings. Do not start until the user asks.
+**Layer 9 — Declarative method testing (v0.0.9): implemented, awaiting user
+testing.** Layers 1–8 and plan part 2 are committed and pushed (up to
+`a1a70f5`). Next: Layer 10 (richer types). Open proposals (not built):
+one-line `instance x: Iface = C(...)`; per-dependency bindings; interface
+contract tests; stateful call sequences in tests. Do not start until the
+user asks.
+
+## Layer 9 — done
+
+Decisions (user approved the recommended defaults): tests on component
+methods and dataclass factories/methods; Python-style literals; tests run
+with `testing` if it exists (choosable); tests are LLM examples (part of the
+cache key); Floats within 1e-9; fresh objects per test; private methods
+testable; automatic binding when exactly one implementation exists.
+
+Backend:
+- Models: `MethodTest{name, arguments, expected, receiver}` on
+  `Method.tests`; `Project.compositions` (named, `compositions/<name>.json`)
+  next to `composition` (= "default"); `composition_named`,
+  `composition_names`.
+- `Resolver(project, composition)` with `automatic_binding`;
+  `DependencyGraph(project, composition)`; `validate_project(project,
+  composition)` checks every composition (messages prefixed "In the X
+  composition:") and tests (`invalid_test`).
+- Compiler: `plan_requests/compile_project/assemble(..., composition)`;
+  `archie_test_main.py` (NODES table of constructors, `instantiate`, typed
+  decode via `typing.get_type_hints`); `method_signatures`. Manifest:
+  `composition`, `method_signatures`. Prompt v7 `_examples`.
+- `services/testing.py`: `run_tests` (scope, out-of-date skips, one
+  container, `values_equal`); API `POST /builds/{id}/test`; `BuildIn.composition`.
+- `DockerRunner.run(..., entry=...)`.
+
+Frontend: `Tests.tsx` (test rows, inline ✓/✗/skipped/error via
+`TestResultsContext`), ✓+ on methods; Test button (build with the test
+composition, then run tests); Run panel tabs Run/Tests with the report;
+compositions in the tree (`⚙ Composition`, `⚙ Composition testing`, ⚙+),
+`CompositionEditor name`, automatic bindings shown greyed; settings "Build
+with" / "Test with". Run inputs survive switching builds.
+
+Example `v0.0.9-word-counter` (LLM; also in `workspace/`) with the roadmap's
+tests.
+
+Verification (2026-12-19): backend 296 pytest tests pass (Docker: passing,
+failing, error and out-of-date tests, dataclass tests, compositions); ruff
+check clean; frontend typecheck, 50 Vitest and 15 Playwright tests pass
+(Layer 9 e2e: add test, pass, fail with actual value, testing composition).
+Not verified with real OpenAI. Note: the environment disallows running the
+ruff formatter, so new code is hand-formatted.
 
 ## Layer 8 — done
 

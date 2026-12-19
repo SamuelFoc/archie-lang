@@ -12,6 +12,7 @@ const base: Project = {
   dataclasses: [],
   interfaces: [{ id: "discount-policy", name: "DiscountPolicy", description: "", folder: "", methods: [] }],
   composition: { instances: [], bindings: [] },
+  compositions: {},
   components: [
     { id: "percent-discount", name: "PercentDiscount", description: "", folder: "", implements: ["discount-policy"],
       dependencies: [], settings: [{ name: "percent", type: "Integer", default: "10", description: "" }],

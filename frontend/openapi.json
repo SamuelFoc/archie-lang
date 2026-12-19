@@ -116,6 +116,11 @@
       },
       "BuildIn": {
         "properties": {
+          "composition": {
+            "default": "default",
+            "title": "Composition",
+            "type": "string"
+          },
           "provider": {
             "anyOf": [
               {
@@ -153,6 +158,11 @@
           "compiler_version": {
             "default": "",
             "title": "Compiler Version",
+            "type": "string"
+          },
+          "composition": {
+            "default": "default",
+            "title": "Composition",
             "type": "string"
           },
           "created_at": {
@@ -208,6 +218,14 @@
             },
             "default": {},
             "title": "Method Keys",
+            "type": "object"
+          },
+          "method_signatures": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Method Signatures",
             "type": "object"
           },
           "model": {
@@ -299,7 +317,9 @@
           "method_keys",
           "statistics",
           "compiler_version",
-          "prompt_version"
+          "prompt_version",
+          "composition",
+          "method_signatures"
         ],
         "title": "BuildManifest",
         "type": "object"
@@ -1283,6 +1303,13 @@
             "title": "Returns",
             "type": "string"
           },
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/MethodTest-Input"
+            },
+            "title": "Tests",
+            "type": "array"
+          },
           "uses": {
             "items": {
               "$ref": "#/components/schemas/StateUse-Input"
@@ -1326,6 +1353,13 @@
             "title": "Returns",
             "type": "string"
           },
+          "tests": {
+            "items": {
+              "$ref": "#/components/schemas/MethodTest-Output"
+            },
+            "title": "Tests",
+            "type": "array"
+          },
           "uses": {
             "items": {
               "$ref": "#/components/schemas/StateUse-Output"
@@ -1344,9 +1378,81 @@
           "parameters",
           "returns",
           "visibility",
-          "uses"
+          "uses",
+          "tests"
         ],
         "title": "Method",
+        "type": "object"
+      },
+      "MethodTest-Input": {
+        "additionalProperties": false,
+        "description": "An example the method must satisfy: call it with `arguments` and\nexpect `expected`. Values are Python-style literals (like state initial\nvalues), checked against the method's types.\n\n`receiver` is the instance for dataclass methods (`Money(cents=1, ...)`);\nempty otherwise. `expected` is empty for Void methods (the call must\nsucceed).",
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
+          "expected": {
+            "default": "",
+            "title": "Expected",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "receiver": {
+            "default": "",
+            "title": "Receiver",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "MethodTest",
+        "type": "object"
+      },
+      "MethodTest-Output": {
+        "additionalProperties": false,
+        "description": "An example the method must satisfy: call it with `arguments` and\nexpect `expected`. Values are Python-style literals (like state initial\nvalues), checked against the method's types.\n\n`receiver` is the instance for dataclass methods (`Money(cents=1, ...)`);\nempty otherwise. `expected` is empty for Void methods (the call must\nsucceed).",
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
+          "expected": {
+            "default": "",
+            "title": "Expected",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "receiver": {
+            "default": "",
+            "title": "Receiver",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "arguments",
+          "expected",
+          "receiver"
+        ],
+        "title": "MethodTest",
         "type": "object"
       },
       "Parameter": {
@@ -1382,6 +1488,15 @@
           },
           "composition": {
             "$ref": "#/components/schemas/Composition-Input"
+          },
+          "compositions": {
+            "patternProperties": {
+              "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$": {
+                "$ref": "#/components/schemas/Composition-Input"
+              }
+            },
+            "title": "Compositions",
+            "type": "object"
           },
           "dataclasses": {
             "items": {
@@ -1450,6 +1565,15 @@
           "composition": {
             "$ref": "#/components/schemas/Composition-Output"
           },
+          "compositions": {
+            "patternProperties": {
+              "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$": {
+                "$ref": "#/components/schemas/Composition-Output"
+              }
+            },
+            "title": "Compositions",
+            "type": "object"
+          },
           "dataclasses": {
             "items": {
               "$ref": "#/components/schemas/Dataclass-Output"
@@ -1502,7 +1626,8 @@
           "components",
           "dataclasses",
           "interfaces",
-          "composition"
+          "composition",
+          "compositions"
         ],
         "title": "Project",
         "type": "object"
@@ -1866,6 +1991,180 @@
         "title": "StateUse",
         "type": "object"
       },
+      "TestIn": {
+        "description": "Which tests to run: all, one component's, or one method's.",
+        "properties": {
+          "component_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Component Id"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          }
+        },
+        "title": "TestIn",
+        "type": "object"
+      },
+      "TestReport": {
+        "properties": {
+          "build_id": {
+            "title": "Build Id",
+            "type": "string"
+          },
+          "composition": {
+            "title": "Composition",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/TestResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "stderr": {
+            "default": "",
+            "title": "Stderr",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TestSummary"
+          }
+        },
+        "required": [
+          "build_id",
+          "composition",
+          "results",
+          "summary",
+          "stderr"
+        ],
+        "title": "TestReport",
+        "type": "object"
+      },
+      "TestResult": {
+        "properties": {
+          "actual": {
+            "title": "Actual"
+          },
+          "duration_ms": {
+            "default": 0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "expected": {
+            "title": "Expected"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "error",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_id",
+          "owner",
+          "method",
+          "name",
+          "status",
+          "expected",
+          "actual",
+          "error",
+          "duration_ms"
+        ],
+        "title": "TestResult",
+        "type": "object"
+      },
+      "TestSummary": {
+        "properties": {
+          "duration_ms": {
+            "default": 0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "errors": {
+            "default": 0,
+            "title": "Errors",
+            "type": "integer"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "passed": {
+            "default": 0,
+            "title": "Passed",
+            "type": "integer"
+          },
+          "skipped": {
+            "default": 0,
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "passed",
+          "failed",
+          "errors",
+          "skipped",
+          "duration_ms"
+        ],
+        "title": "TestSummary",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -2029,6 +2328,63 @@
           }
         },
         "summary": "Run Build Endpoint"
+      }
+    },
+    "/builds/{build_id}/test": {
+      "post": {
+        "description": "Run the saved project's tests against this build.",
+        "operationId": "test_build_builds__build_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "build_id",
+            "required": true,
+            "schema": {
+              "title": "Build Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TestIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Build"
       }
     },
     "/jobs/{job_id}": {

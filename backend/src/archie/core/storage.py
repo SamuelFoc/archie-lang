@@ -13,6 +13,7 @@ COMPONENTS_DIR = "components"
 DATACLASSES_DIR = "dataclasses"
 INTERFACES_DIR = "interfaces"
 COMPOSITION_FILE = "composition.json"
+COMPOSITIONS_DIR = "compositions"
 
 
 def _write_atomic(path: Path, text: str) -> None:
@@ -73,12 +74,18 @@ class ProjectStorage:
             else Composition()
         )
 
+        compositions = {
+            file.stem: Composition.model_validate_json(file.read_text(encoding="utf-8"))
+            for file in sorted((path / COMPOSITIONS_DIR).glob("*.json"))
+        }
+
         return Project(
             **manifest.model_dump(),
             components=components,
             dataclasses=dataclasses,
             interfaces=interfaces,
             composition=composition,
+            compositions=compositions,
         )
 
     def save(self, project: Project, path: Path) -> None:
@@ -94,7 +101,13 @@ class ProjectStorage:
 
         manifest = ProjectManifest.model_validate(
             project.model_dump(
-                exclude={"components", "dataclasses", "interfaces", "composition"}
+                exclude={
+                    "components",
+                    "dataclasses",
+                    "interfaces",
+                    "composition",
+                    "compositions",
+                }
             )
         )
 
@@ -118,6 +131,17 @@ class ProjectStorage:
             )
         elif composition_file.is_file():
             composition_file.unlink()  # Empty composition: no file.
+        compositions_path = path / COMPOSITIONS_DIR
+        if project.compositions or compositions_path.is_dir():
+            compositions_path.mkdir(exist_ok=True)
+            expected = set()
+            for name, composition in project.compositions.items():
+                file = compositions_path / f"{name}.json"
+                _write_atomic(file, composition.model_dump_json(indent=2) + "\n")
+                expected.add(file)
+            for file in compositions_path.glob("*.json"):
+                if file not in expected:
+                    file.unlink()
 
     @staticmethod
     def _save_all(directory: Path, items: list) -> None:

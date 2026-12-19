@@ -15,6 +15,7 @@ features it exercises. Each example is a regular project directory plus an
 | [v0.0.6-cart](v0.0.6-cart) | Layer 6 | Component state, `uses`, `Map[String, Cart]` | OpenAI |
 | [v0.0.7-checkout](v0.0.7-checkout) | Layer 7 | Interface, settings, composition (`bind`, `instance`) | OpenAI |
 | [v0.0.8-greetings](v0.0.8-greetings) | Layer 8 | Incremental builds: build twice → everything cached | Demo |
+| [v0.0.9-word-counter](v0.0.9-word-counter) | Layer 9 | Declarative tests on methods (press Test) | OpenAI |
 
 ## Open an example in the IDE
 

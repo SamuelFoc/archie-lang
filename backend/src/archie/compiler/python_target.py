@@ -44,6 +44,7 @@ from archie.core.types import parse
 
 TARGET = "python"
 ENTRY_FILE = "archie_main.py"
+TEST_ENTRY_FILE = "archie_test_main.py"
 PACKAGE = "components"
 VALUES_MODULE = "archie_values"
 INTERFACES_MODULE = "archie_interfaces"
@@ -186,7 +187,11 @@ def check_names(project: Project) -> list[Diagnostic]:
             )
         check_methods(i, i.methods)
 
-    for instance in project.composition.instances:
+    for instance in [
+        i
+        for name in project.composition_names()
+        for i in project.composition_named(name).instances
+    ]:
         other = modules.setdefault(module_name(instance), instance.id)
         if other != instance.id:
             error(
@@ -237,7 +242,9 @@ def _indent(body: str, indent: str) -> list[str]:
     return [f"{indent}{line}".rstrip() for line in body.strip("\n").splitlines()]
 
 
-def plan_requests(project: Project) -> list[ImplementationRequest]:
+def plan_requests(
+    project: Project, composition: str = "default"
+) -> list[ImplementationRequest]:
     """One request per method: every dataclass factory and method, then
     every method of each reachable component in construction order. Each
     component request carries only its direct dependencies' public contracts."""
@@ -257,8 +264,8 @@ def plan_requests(project: Project) -> list[ImplementationRequest]:
             requests.append(ImplementationRequest(component=d, method=m, **common))
 
     by_id = {c.id: c for c in project.components}
-    graph = DependencyGraph(project)
-    resolver = Resolver(project)
+    graph = DependencyGraph(project, composition)
+    resolver = Resolver(project, composition)
     for component_id in graph.construction_order():
         component = by_id[component_id]
         contracts = [_contract(d, resolver) for d in component.dependencies]
@@ -605,25 +612,149 @@ def _construction(project: Project, resolver: Resolver) -> tuple[list[str], list
     ]
     lines = []
     for node in nodes:
-        args = []
-        for alias, resolved in resolver.dependencies(node):
-            if resolved.nodes is not None:
-                items = ", ".join(f"{k!r}: {var[v]}" for k, v in resolved.nodes.items())
-                args.append(f"{alias}={{{items}}}")
-            else:
-                args.append(f"{alias}={var[resolved.node]}")
-        types = {f.name: f.type for f in node.component.settings}
-        for name, literal in node.settings.items():
-            value = check_literal(literal, types[name], project.dataclasses)
-            rendered = python_literal(value, types[name], project.dataclasses)
-            args.append(f"{name}={rendered}")
+        call = _constructor_call(node, resolver, project, lambda n: var[n])
         label = f"  # instance {node.name}" if node.id != node.component.id else ""
-        lines.append(
-            f"    {var[node.id]} = {module_alias(node.component)}."
-            f"{node.component.name}({', '.join(args)}){label}"
-        )
+        lines.append(f"    {var[node.id]} = {call}{label}")
     lines.append(f"    return {var[project.root_component]}")
     return imports, lines
+
+
+def _constructor_call(node, resolver: Resolver, project: Project, ref) -> str:
+    """`Class(dependency=..., setting=...)` for one node; `ref(node_id)` is
+    the expression for another node's object."""
+    args = []
+    for alias, resolved in resolver.dependencies(node):
+        if resolved.nodes is not None:
+            items = ", ".join(f"{k!r}: {ref(v)}" for k, v in resolved.nodes.items())
+            args.append(f"{alias}={{{items}}}")
+        else:
+            args.append(f"{alias}={ref(resolved.node)}")
+    types = {f.name: f.type for f in node.component.settings}
+    for name, literal in node.settings.items():
+        value = check_literal(literal, types[name], project.dataclasses)
+        rendered = python_literal(value, types[name], project.dataclasses)
+        args.append(f"{name}={rendered}")
+    return f"{module_alias(node.component)}.{node.component.name}({', '.join(args)})"
+
+
+def _test_entry_point(
+    project: Project, resolver: Resolver, order: list[Component]
+) -> str:
+    """The test runner: constructs fresh objects for every test call (each
+    compiled component's default instance with its dependencies), decodes
+    arguments by declared type, calls the method and encodes the result."""
+    nodes: dict[str, object] = {}
+    for component in order:
+        for node in resolver.construction_order(component.id):
+            nodes.setdefault(node.id, node)
+    imports = [
+        f"from {PACKAGE} import {module_name(c)} as {module_alias(c)}" for c in order
+    ]
+    if project.dataclasses:
+        imports.insert(0, f"import {VALUES_MODULE} as _v")
+    table = "\n".join(
+        f"    {node_id!r}: lambda get: "
+        + _constructor_call(node, resolver, project, lambda n: f"get({n!r})")
+        + ","
+        for node_id, node in nodes.items()
+    )
+    values = "_v" if project.dataclasses else "None"
+    return (
+        "# Generated by Archie. Do not edit.\n"
+        "# Runs declarative tests: reads test calls as JSON from stdin and prints\n"
+        "# one result per call.\n"
+        "\n"
+        "import dataclasses\n"
+        "import json\n"
+        "import math\n"
+        "import sys\n"
+        "import traceback\n"
+        "import typing\n"
+        "\n"
+        + "\n".join(imports)
+        + f"""
+
+MARKER = {RESULT_MARKER!r}
+VALUES = {values}
+{_BOUNDARY}
+
+# Node ID -> constructor; `get` returns (and shares) dependency objects.
+NODES = {{
+{table}
+}}
+
+
+def instantiate(node_id):
+    made = {{}}
+
+    def get(other):
+        if other not in made:
+            made[other] = NODES[other](get)
+        return made[other]
+
+    return get(node_id)
+
+
+def callable_for(call):
+    if call["kind"] == "component":
+        return getattr(instantiate(call["node"]), call["method"])
+    cls = getattr(VALUES, call["dataclass"])
+    if call["kind"] == "factory":
+        return getattr(cls, call["method"])
+    return getattr(decode(cls, call["receiver"]), call["method"])
+
+
+def run(call):
+    try:
+        fn = callable_for(call)
+        hints = typing.get_type_hints(fn)
+        returns = hints.pop("return", None)
+        if returns is type(None):
+            returns = None
+        arguments = {{k: decode(hints[k], v) for k, v in call["arguments"].items()}}
+        value = fn(**arguments)
+        if not conforms(returns, value):
+            raise TypeError(f"returned {{type(value).__name__}}, not the declared type")
+        return {{"id": call["id"], "ok": True, "value": encode(value)}}
+    except Exception as exc:
+        traceback.print_exc()
+        error = f"{{type(exc).__name__}}: {{exc}}"
+        return {{"id": call["id"], "ok": False, "error": error}}
+
+
+def main() -> None:
+    results = [run(call) for call in json.load(sys.stdin)]
+    sys.stdout.flush()
+    print()
+    print(MARKER + json.dumps({{"ok": True, "value": results}}))
+
+
+if __name__ == "__main__":
+    main()
+"""
+    )
+
+
+def method_signatures(project: Project, composition: str = "default") -> dict[str, str]:
+    """`<owner id>.<method>` -> signature, for every compiled method. Tests are
+    matched against a build with these (a changed signature means the test is
+    out of date for that build)."""
+    graph = DependencyGraph(project, composition)
+    by_id = {c.id: c for c in project.components}
+    owners: list[tuple[object, str, list[Method]]] = [
+        (by_id[i], "method", by_id[i].methods) for i in graph.construction_order()
+    ]
+    for d in project.dataclasses:
+        owners.append((d, "factory", d.factories))
+        owners.append((d, "method", d.methods))
+    signatures = {}
+    for owner, kind, methods in owners:
+        for m in methods:
+            params = ",".join(f"{p.name}:{p.type}" for p in m.parameters)
+            signatures[f"{owner.id}.{m.name}"] = (
+                f"{owner.name}:{kind}:{m.name}({params})->{m.returns}"
+            )
+    return signatures
 
 
 def _entry_point(
@@ -700,12 +831,13 @@ def compile_project(
     emit: EventSink | None = None,
     cache=None,
     regenerate: bool = False,
+    composition: str = "default",
 ) -> CompileResult:
     """Compile a validated project: all dataclasses and the components
     reachable from the root."""
     kwargs = {"emit": emit} if emit else {}
     generated = generate(
-        plan_requests(project),
+        plan_requests(project, composition),
         provider,
         max_attempts=max_attempts,
         workers=workers,
@@ -727,16 +859,19 @@ def compile_project(
     if generated.diagnostics:
         return CompileResult(diagnostics=generated.diagnostics, **stats)
 
-    return CompileResult(files=assemble(project, generated.implementations), **stats)
+    files = assemble(project, generated.implementations, composition)
+    return CompileResult(files=files, **stats)
 
 
 def assemble(
-    project: Project, implementations: dict[MethodKey, Implementation]
+    project: Project,
+    implementations: dict[MethodKey, Implementation],
+    composition: str = "default",
 ) -> dict[str, str]:
     """Render the program from already-accepted method implementations."""
     by_id = {c.id: c for c in project.components}
-    graph = DependencyGraph(project)
-    resolver = Resolver(project)
+    graph = DependencyGraph(project, composition)
+    resolver = Resolver(project, composition)
     order = [by_id[i] for i in graph.construction_order()]
     root = by_id[project.root_component]
     entry = next(m for m in root.methods if m.name == project.entry_method)
@@ -758,4 +893,5 @@ def assemble(
     files[ENTRY_FILE] = _entry_point(
         project, resolver, root, entry, project.dataclasses
     )
+    files[TEST_ENTRY_FILE] = _test_entry_point(project, resolver, order)
     return files

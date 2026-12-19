@@ -65,6 +65,7 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
         kind="factory"
         owner="dataclass"
         methods={dataclass.factories}
+        ownerId={dataclass.id}
         dataclasses={dataclasses}
         fixedReturn={self}
         adding={adding === "factory"}
@@ -75,6 +76,7 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
       <Methods
         owner="dataclass"
         methods={dataclass.methods}
+        ownerId={dataclass.id}
         dataclasses={dataclasses}
         adding={adding === "method"}
         onAddingEnd={end}

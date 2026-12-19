@@ -14,8 +14,18 @@ interface Item {
   folder: string;
 }
 
-/** Selecting this ID opens the project's composition. */
+/** Selecting this ID opens the project's default composition. */
 export const COMPOSITION_ID = "@composition";
+
+/** Selection ID of a composition ("default" or a named one). */
+export const compositionId = (name: string) =>
+  name === "default" ? COMPOSITION_ID : `${COMPOSITION_ID}:${name}`;
+
+/** The composition name of a selection ID, or null. */
+export function compositionOf(id: string | null): string | null {
+  if (id === COMPOSITION_ID) return "default";
+  return id?.startsWith(`${COMPOSITION_ID}:`) ? id.slice(COMPOSITION_ID.length + 1) : null;
+}
 
 const MARK: Record<Kind, string> = { component: "C", dataclass: "D", interface: "I" };
 const TITLE: Record<Kind, string> = {
@@ -33,14 +43,16 @@ interface ProjectTreeProps {
   onCreateComponent: (name: string, folder: string) => void;
   onCreateDataclass: (name: string, folder: string) => void;
   onCreateInterface?: (name: string, folder: string) => void;
+  onCreateComposition?: (name: string) => void;
 }
 
-type CreateKind = Kind | "folder";
+type CreateKind = Kind | "folder" | "composition";
 
 const CREATE = {
   component: { label: "Add component", placeholder: "NewComponent" },
   dataclass: { label: "Add dataclass", placeholder: "NewDataclass" },
   interface: { label: "Add interface", placeholder: "NewInterface" },
+  composition: { label: "Add composition", placeholder: "testing" },
   folder: { label: "Add folder", placeholder: "folder or a/b" },
 } as const;
 
@@ -54,6 +66,7 @@ export function ProjectTree({
   onCreateComponent,
   onCreateDataclass,
   onCreateInterface,
+  onCreateComposition,
 }: ProjectTreeProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -135,7 +148,7 @@ export function ProjectTree({
       .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind]);
     return (
       <ul className="tree" style={{ "--depth": depth } as React.CSSProperties}>
-        {creating && activeFolder === parent && (
+        {creating && creating !== "composition" && activeFolder === parent && (
           <li>
             <CreateInput
               kind={creating}
@@ -215,6 +228,17 @@ export function ProjectTree({
             <span className="kind interface">I</span>+
           </button>
         )}
+        {onCreateComposition && (
+          <button
+            type="button"
+            className="icon tree-action"
+            aria-label="New composition"
+            title="New composition (e.g. testing, with fakes)"
+            onClick={() => setCreating("composition")}
+          >
+            ⚙+
+          </button>
+        )}
         <button
           type="button"
           className="icon tree-action"
@@ -236,22 +260,39 @@ export function ProjectTree({
         }}
       >
         <ul className="tree">
-          <li>
-            <button
-              type="button"
-              className={`tree-item composition-item${selectedId === COMPOSITION_ID ? " selected" : ""}`}
-              onClick={() => onSelect(COMPOSITION_ID)}
-              title="How the program is assembled: bindings and instances"
-            >
-              <span className="kind composition" aria-hidden="true">⚙</span>
-              <span className="tree-name">Composition</span>
-              {project.composition.bindings.length + project.composition.instances.length > 0 && (
-                <span className="badge">
-                  {project.composition.bindings.length + project.composition.instances.length}
-                </span>
-              )}
-            </button>
-          </li>
+          {["default", ...Object.keys(project.compositions).sort()].map((name) => {
+            const c = name === "default" ? project.composition : project.compositions[name];
+            const count = (c?.bindings.length ?? 0) + (c?.instances.length ?? 0);
+            const id = compositionId(name);
+            return (
+              <li key={id}>
+                <button
+                  type="button"
+                  className={`tree-item composition-item${selectedId === id ? " selected" : ""}`}
+                  onClick={() => onSelect(id)}
+                  title={`The ${name} composition: how the program is assembled`}
+                >
+                  <span className="kind composition" aria-hidden="true">⚙</span>
+                  <span className="tree-name">
+                    {name === "default" ? "Composition" : `Composition ${name}`}
+                  </span>
+                  {count > 0 && <span className="badge">{count}</span>}
+                </button>
+              </li>
+            );
+          })}
+          {creating === "composition" && (
+            <li>
+              <CreateInput
+                kind="composition"
+                onCancel={() => setCreating(null)}
+                onCreate={(name) => {
+                  setCreating(null);
+                  onCreateComposition?.(name);
+                }}
+              />
+            </li>
+          )}
         </ul>
         {renderLevel("", 0)}
       </div>
@@ -273,9 +314,11 @@ function CreateInput({ kind, onCreate, onCancel }: CreateInputProps) {
     <div className="tree-create">
       {kind === "folder" ? (
         <span aria-hidden="true">📁</span>
+      ) : kind === "composition" ? (
+        <span aria-hidden="true">⚙</span>
       ) : (
         <span className={`kind ${kind}`} aria-hidden="true">
-          {MARK[kind]}
+          {MARK[kind as Kind]}
         </span>
       )}
       <input

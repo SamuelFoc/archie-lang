@@ -43,7 +43,7 @@ test("interfaces, implementations and bindings", async ({ page }) => {
 
   // Unbound interface: reported.
   await page.getByRole("button", { name: "Validate" }).click();
-  await expect(page.locator("ul.diagnostics")).toContainText("not bound in the composition");
+  await expect(page.locator("ul.diagnostics")).toContainText("not bound in the default composition");
 
   // Composition: bind Greeter → Friendly.
   await tree.getByRole("button", { name: /Composition/ }).click();

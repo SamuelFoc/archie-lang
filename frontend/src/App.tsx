@@ -13,8 +13,9 @@ import { CodeViewer } from "./CodeViewer";
 import { DataclassEditor } from "./DataclassEditor";
 import { CompositionEditor } from "./CompositionEditor";
 import { InterfaceEditor } from "./InterfaceEditor";
-import { COMPOSITION_ID, ProjectTree } from "./ProjectTree";
+import { COMPOSITION_ID, ProjectTree, compositionId, compositionOf } from "./ProjectTree";
 import { SettingsMenu } from "./SettingsMenu";
+import { TestResultsContext, resultKey } from "./Tests";
 import { suggestId } from "./ids";
 import { SidebarResizer, useSidebarWidth } from "./SidebarResizer";
 import { DependencyGraph } from "./DependencyGraph";
@@ -29,6 +30,7 @@ import type {
   ProjectSummary,
   Providers,
   RunResult,
+  TestReport,
 } from "./api/types";
 
 interface Notice {
@@ -87,6 +89,11 @@ export default function App() {
   const [regenerate, setRegenerate] = useState(false);
   const [savedHash, setSavedHash] = useState("");
   const [history, setHistory] = useState<BuildManifest[]>([]);
+  // Layer 9: compositions for Build and Test, and the last test report.
+  const [buildComposition, setBuildComposition] = useState("default");
+  const [testComposition, setTestComposition] = useState<string | null>(null);
+  const [testReport, setTestReport] = useState<TestReport | null>(null);
+  const [runTab, setRunTab] = useState<"run" | "tests">("run");
 
   const dirty = draft !== null && JSON.stringify(draft) !== savedJson;
 
@@ -122,7 +129,8 @@ export default function App() {
     setSavedJson(JSON.stringify(project));
     setTrail((current) => {
       const exists = (cid: string) =>
-        cid === COMPOSITION_ID ||
+        compositionOf(cid) === "default" ||
+        (compositionOf(cid) ?? "") in project.compositions ||
         project.components.some((c) => c.id === cid) ||
         project.dataclasses.some((d) => d.id === cid) ||
         project.interfaces.some((i) => i.id === cid);
@@ -259,6 +267,46 @@ export default function App() {
       setStatus({ kind: "validated", ...result });
     });
 
+  // Build with a composition; returns the build if it succeeded.
+  const buildWith = async (id: string, composition: string): Promise<Build | null> => {
+    setBuildConsole(emptyConsole);
+    setOutputOpen(true);
+    setStatus({ kind: "building" });
+    const job = await api.startBuild(
+      id,
+      provider,
+      activeProvider?.reasoning_efforts.length ? reasoningEffort : null,
+      regenerate,
+      composition,
+    );
+    const final = await followJob(job.id, (event) =>
+      setBuildConsole((current) => applyEvent(current, event)),
+    );
+    const result = final.result;
+    if (!result) {
+      setStatus({ kind: "built", success: false, diagnostics: [] });
+      return null;
+    }
+    setStatus({ kind: "built", success: result.success, diagnostics: result.diagnostics });
+    if (result.build) {
+      setBuild(result.build);
+      setRunResult(null);
+      void refreshHistory(id);
+    }
+    return result.build ?? null;
+  };
+
+  // Tests run against a build of the test composition (mostly cached).
+  const testProject = () =>
+    withSavedProject(async (id) => {
+      const built = await buildWith(id, effectiveTestComposition);
+      if (!built) return;
+      const report = await api.runTests(built.manifest.id);
+      setTestReport(report);
+      setRunTab("tests");
+      setRunOpen(true);
+    });
+
   const buildProject = () =>
     withSavedProject(async (id) => {
       setBuildConsole(emptyConsole);
@@ -269,6 +317,7 @@ export default function App() {
         provider,
         activeProvider?.reasoning_efforts.length ? reasoningEffort : null,
         regenerate,
+        buildComposition,
       );
       const final = await followJob(job.id, (event) =>
         setBuildConsole((current) => applyEvent(current, event)),
@@ -282,6 +331,7 @@ export default function App() {
       if (result.build) {
         setBuild(result.build);
         setRunResult(null);
+        setRunTab("run");
         setRunOpen(true);
         void refreshHistory(id);
       }
@@ -335,11 +385,23 @@ export default function App() {
   const selected = draft?.components.find((c) => c.id === selectedId) ?? null;
   const selectedDataclass = draft?.dataclasses.find((d) => d.id === selectedId) ?? null;
   const selectedInterface = draft?.interfaces.find((i) => i.id === selectedId) ?? null;
+  const selectedComposition = compositionOf(selectedId);
+  const compositionNames = draft ? ["default", ...Object.keys(draft.compositions).sort()] : [];
+  // Tests use "testing" when it exists, unless another one was chosen.
+  const effectiveTestComposition =
+    testComposition !== null && compositionNames.includes(testComposition)
+      ? testComposition
+      : compositionNames.includes("testing")
+        ? "testing"
+        : "default";
+  const testResults = new Map(
+    (testReport?.results ?? []).map((r) => [resultKey(r.owner_id, r.method, r.name), r]),
+  );
   const nameOf = (id: string) =>
     draft?.components.find((c) => c.id === id)?.name ??
     draft?.dataclasses.find((d) => d.id === id)?.name ??
     draft?.interfaces.find((i) => i.id === id)?.name ??
-    (id === COMPOSITION_ID ? "Composition" : id);
+    (compositionOf(id) !== null ? `Composition ${compositionOf(id)}` : id);
   // Components and dataclasses share one ID namespace.
   const takenIds = () => [
     ...(draft?.components ?? []).map((c) => c.id),
@@ -394,6 +456,22 @@ export default function App() {
       ],
     });
     setTrail([id]);
+  };
+
+  const createComposition = (raw: string) => {
+    if (!draft) return;
+    const name = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    if (!name || name === "default" || name in draft.compositions) return;
+    setDraft({ ...draft, compositions: { ...draft.compositions, [name]: { instances: [], bindings: [] } } });
+    setTrail([compositionId(name)]);
+  };
+
+  const deleteComposition = (name: string) => {
+    if (!draft || !window.confirm(`Delete the ${name} composition?`)) return;
+    const rest = { ...draft.compositions };
+    delete rest[name];
+    setDraft({ ...draft, compositions: rest });
+    setTrail([COMPOSITION_ID]);
   };
 
   const createInterface = (name: string, folder: string) => {
@@ -516,6 +594,14 @@ export default function App() {
         </button>
         <button
           type="button"
+          onClick={testProject}
+          disabled={!draft || busy}
+          title={`Build with the ${effectiveTestComposition} composition and run all tests`}
+        >
+          Test
+        </button>
+        <button
+          type="button"
           className={`icon toolbar-icon${runOpen ? " active" : ""}`}
           aria-label="Toggle run panel"
           aria-pressed={runOpen}
@@ -541,6 +627,11 @@ export default function App() {
           onReasoningEffort={setReasoningEffort}
           regenerate={regenerate}
           onRegenerate={setRegenerate}
+          compositions={compositionNames}
+          buildComposition={buildComposition}
+          testComposition={effectiveTestComposition}
+          onBuildComposition={setBuildComposition}
+          onTestComposition={setTestComposition}
         />
       </header>
 
@@ -577,6 +668,7 @@ export default function App() {
               onCreateComponent={createComponent}
               onCreateDataclass={createDataclass}
               onCreateInterface={createInterface}
+              onCreateComposition={createComposition}
             />
           ) : (
             <>
@@ -596,14 +688,29 @@ export default function App() {
         </aside>
         <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} />
         <div className="workbench">
+        <TestResultsContext.Provider value={testResults}>
         <main className="main">
           {openFile && build && build.sources[openFile] !== undefined ? (
             <CodeViewer build={build} path={openFile} onClose={() => setOpenFile(null)} />
-          ) : selectedId === COMPOSITION_ID && draft ? (
+          ) : selectedComposition !== null && draft ? (
             <CompositionEditor
+              key={selectedComposition}
               project={draft}
+              name={selectedComposition}
               takenIds={takenIds()}
-              onChange={(composition) => setDraft({ ...draft, composition })}
+              onChange={(composition) =>
+                setDraft(
+                  selectedComposition === "default"
+                    ? { ...draft, composition }
+                    : {
+                        ...draft,
+                        compositions: { ...draft.compositions, [selectedComposition]: composition },
+                      },
+                )
+              }
+              {...(selectedComposition === "default"
+                ? {}
+                : { onDelete: () => deleteComposition(selectedComposition) })}
               onNavigate={navigateTo}
             />
           ) : selectedInterface && draft ? (
@@ -669,6 +776,7 @@ export default function App() {
             </div>
           )}
         </main>
+        </TestResultsContext.Provider>
         {draft && runOpen && (
           <BuildPanel
             build={build}
@@ -690,6 +798,10 @@ export default function App() {
             running={running}
             onRun={run}
             onClose={() => setRunOpen(false)}
+            tab={runTab}
+            onTab={setRunTab}
+            testReport={testReport}
+            onOpenTest={(ownerId) => navigateTo(ownerId)}
           />
         )}
         </div>

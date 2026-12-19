@@ -33,8 +33,10 @@ from archie.core.workspace import Workspace
 from archie.runtime.docker import DockerRunner
 from archie.runtime.docker import RunResult
 from archie.services import builds as build_service
+from archie.services import testing
 from archie.services.jobs import Job
 from archie.services.jobs import JobManager
+from archie.services.testing import TestReport
 
 # Kept for backward compatibility with earlier imports.
 DEFAULT_WORKSPACE = config.REPO_ROOT / "workspace"
@@ -71,6 +73,8 @@ class BuildIn(BaseModel):
     regenerate: bool = False
     # Only for providers that support it; None = the configured default.
     reasoning_effort: str | None = None
+    # Which composition assembles the program ("default", "testing", ...).
+    composition: str = "default"
 
 
 class BuildOut(ApiModel):
@@ -92,6 +96,13 @@ class JobOut(ApiModel):
     status: Literal["running", "succeeded", "failed"]
     events: list[JobEventOut]
     result: BuildOut | None
+
+
+class TestIn(BaseModel):
+    """Which tests to run: all, one component's, or one method's."""
+
+    component_id: str | None = None
+    method: str | None = None
 
 
 class RunIn(BaseModel):
@@ -206,7 +217,12 @@ def create_app(
         return provider
 
     def run_build(
-        project_id: str, project: Project, provider, emit, regenerate: bool = False
+        project_id: str,
+        project: Project,
+        provider,
+        emit,
+        regenerate: bool = False,
+        composition: str = "default",
     ) -> BuildOut:
         outcome = build_service.build(
             project_id,
@@ -218,6 +234,7 @@ def create_app(
             emit=emit,
             cache=cache,
             regenerate=regenerate,
+            composition=composition,
         )
         return BuildOut(
             success=outcome.build is not None,
@@ -345,8 +362,14 @@ def create_app(
         """Synchronous build; the IDE uses build jobs instead."""
         provider = select_provider(body)
         regenerate = bool(body and body.regenerate)
+        composition = body.composition if body else "default"
         return run_build(
-            project_id, load(project_id), provider, lambda e, d: None, regenerate
+            project_id,
+            load(project_id),
+            provider,
+            lambda e, d: None,
+            regenerate,
+            composition,
         )
 
     @app.post("/projects/{project_id}/builds", status_code=202)
@@ -356,9 +379,12 @@ def create_app(
         project = load(project_id)
 
         regenerate = bool(body and body.regenerate)
+        composition = body.composition if body else "default"
 
         def work(job: Job):
-            result = run_build(project_id, project, provider, job.emit, regenerate)
+            result = run_build(
+                project_id, project, provider, job.emit, regenerate, composition
+            )
             job.emit(
                 "build_finished",
                 {
@@ -407,6 +433,20 @@ def create_app(
         """Previous successful builds, newest first; all remain runnable."""
         load(project_id)
         return store.list(project_id)
+
+    @app.post("/builds/{build_id}/test")
+    def test_build(build_id: str, body: TestIn | None = None) -> TestReport:
+        """Run the saved project's tests against this build."""
+        build = load_build(build_id)
+        project = load(build.manifest.project_id)
+        return testing.run_tests(
+            project,
+            build,
+            store,
+            runner,
+            component_id=body.component_id if body else None,
+            method=body.method if body else None,
+        )
 
     @app.get("/builds/{build_id}")
     def get_build(build_id: str) -> Build:

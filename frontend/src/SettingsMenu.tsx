@@ -12,6 +12,12 @@ interface SettingsMenuProps {
   /** Ignore cached implementations in the next builds. */
   regenerate?: boolean;
   onRegenerate?: (value: boolean) => void;
+  /** Composition names; which one Build and Test use. */
+  compositions?: string[];
+  buildComposition?: string;
+  testComposition?: string;
+  onBuildComposition?: (name: string) => void;
+  onTestComposition?: (name: string) => void;
 }
 
 /** ⚙ button with a popover for build settings (provider, reasoning). */
@@ -24,6 +30,11 @@ export function SettingsMenu({
   onReasoningEffort,
   regenerate = false,
   onRegenerate,
+  compositions = [],
+  buildComposition = "default",
+  testComposition = "default",
+  onBuildComposition,
+  onTestComposition,
 }: SettingsMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -108,6 +119,36 @@ export function SettingsMenu({
                 ))}
               </select>
             </label>
+          )}
+          {compositions.length > 1 && onBuildComposition && onTestComposition && (
+            <>
+              <label className="field">
+                <span>Build with</span>
+                <select
+                  aria-label="Build composition"
+                  value={buildComposition}
+                  disabled={disabled}
+                  onChange={(e) => onBuildComposition(e.target.value)}
+                >
+                  {compositions.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Test with</span>
+                <select
+                  aria-label="Test composition"
+                  value={testComposition}
+                  disabled={disabled}
+                  onChange={(e) => onTestComposition(e.target.value)}
+                >
+                  {compositions.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            </>
           )}
           {onRegenerate && (
             <label className="checkbox-field">

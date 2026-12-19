@@ -18,7 +18,7 @@ class Edge:
 
 
 class DependencyGraph:
-    def __init__(self, project: Project) -> None:
+    def __init__(self, project: Project, composition: str = "default") -> None:
         self.project = project
         from archie.core.composition import ResolutionError
         from archie.core.composition import Resolver
@@ -28,7 +28,7 @@ class DependencyGraph:
         self.missing: list[Edge] = []
         # Why each missing edge is missing: (consumer, alias) -> (code, message).
         self.problems: dict[tuple[str, str], tuple[str, str]] = {}
-        resolver = Resolver(project)
+        resolver = Resolver(project, composition)
         for component in project.components:
             for dep in component.dependencies:
                 try:

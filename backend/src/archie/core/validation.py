@@ -21,7 +21,11 @@ from archie.core.types import dataclass_ids
 from archie.core.types import is_list
 
 
-def validate_project(project: Project) -> list[Diagnostic]:
+def validate_project(
+    project: Project, composition: str = "default"
+) -> list[Diagnostic]:
+    """Validate the whole project; dependencies are resolved through
+    `composition` (every composition's own declarations are checked)."""
     diagnostics: list[Diagnostic] = []
 
     def error(code: str, message: str, **where: str) -> None:
@@ -64,7 +68,9 @@ def validate_project(project: Project) -> list[Diagnostic]:
     _validate_dataclasses(project, error)
     _validate_state(project, error)
     _validate_interfaces(project, error)
-    _validate_composition(project, error)
+    _validate_tests(project, error)
+    for name in project.composition_names():
+        _validate_composition(project, name, error)
 
     for component in project.components:
         if not component.description.strip():
@@ -83,7 +89,10 @@ def validate_project(project: Project) -> list[Diagnostic]:
                     method=method.name,
                 )
 
-    graph = DependencyGraph(project)
+    if composition not in project.composition_names():
+        error("unknown_composition", f"There is no composition {composition!r}.")
+        return diagnostics
+    graph = DependencyGraph(project, composition)
     for edge in graph.missing:
         code, reason = graph.problems[(edge.consumer, edge.alias)]
         if code == "missing_dependency" and not reason.startswith("unknown interface"):
@@ -340,15 +349,36 @@ def _validate_interfaces(project: Project, error) -> None:
                 )
 
 
-def _validate_composition(project: Project, error) -> None:
+def _validate_composition(project: Project, name: str, report) -> None:
     from archie.core.composition import map_interface
     from archie.core.composition import normalize_binding_type
 
+    chosen = project.composition_named(name)
+    prefix = "" if name == "default" else f"In the {name} composition: "
+
+    def error(code: str, message: str, **where: str) -> None:
+        report(code, prefix + message, **where)
+
     components = {c.id: c for c in project.components}
     interfaces = {i.id: i for i in project.interfaces}
-    instances = {i.id: i for i in project.composition.instances}
+    instances = {i.id: i for i in chosen.instances}
 
-    for instance in project.composition.instances:
+    if name != "default":
+        # The default composition's instances are checked with all other IDs.
+        taken = (
+            {c.id for c in project.components}
+            | {d.id for d in project.dataclasses}
+            | {i.id for i in project.interfaces}
+        )
+        for instance_id, count in Counter(i.id for i in chosen.instances).items():
+            if count > 1 or instance_id in taken:
+                error(
+                    "duplicate_component_id",
+                    f"ID {instance_id!r} is used more than once.",
+                    component_id=instance_id,
+                )
+
+    for instance in chosen.instances:
         component = components.get(instance.component)
         if component is None:
             error(
@@ -385,7 +415,7 @@ def _validate_composition(project: Project, error) -> None:
         return components.get(instance.component) if instance else None
 
     seen: set[str] = set()
-    for binding in project.composition.bindings:
+    for binding in chosen.bindings:
         kind = normalize_binding_type(binding.type)
         interface_id = map_interface(kind) or kind
         interface = interfaces.get(interface_id)
@@ -426,3 +456,56 @@ def _validate_composition(project: Project, error) -> None:
                     f"implement {interface.name}.",
                     component_id=component.id,
                 )
+
+
+def _validate_tests(project: Project, error) -> None:
+    """Tests must match their method: arguments, literals, receiver."""
+    for owner, kind in [
+        *((c, "component") for c in project.components),
+        *((d, "dataclass") for d in project.dataclasses),
+        *((i, "interface") for i in project.interfaces),
+    ]:
+        methods = [(m, False) for m in owner.methods]
+        methods += [(f, True) for f in getattr(owner, "factories", [])]
+        for method, is_factory in methods:
+            for test in method.tests:
+                label = f"{owner.name}.{method.name} test {test.name!r}"
+
+                def fail(message: str, label=label, method=method, owner=owner) -> None:
+                    error(
+                        "invalid_test",
+                        f"{label}: {message}.",
+                        component_id=owner.id,
+                        method=method.name,
+                    )
+
+                if kind == "interface":
+                    fail("tests on interfaces are not supported yet")
+                    continue
+                params = {p.name: p.type for p in method.parameters}
+                missing = [n for n in params if n not in test.arguments]
+                extra = [n for n in test.arguments if n not in params]
+                if missing:
+                    fail(f"missing argument {', '.join(missing)}")
+                if extra:
+                    fail(f"unknown argument {', '.join(extra)}")
+                values = [
+                    (f"argument {n}", test.arguments[n], t)
+                    for n, t in params.items()
+                    if n in test.arguments
+                ]
+                if method.returns == "Void":
+                    if test.expected.strip():
+                        fail("a Void method has no expected value")
+                else:
+                    values.append(("expected value", test.expected, method.returns))
+                needs_receiver = kind == "dataclass" and not is_factory
+                if needs_receiver:
+                    values.append(("receiver", test.receiver, owner.id))
+                elif test.receiver.strip():
+                    fail("only dataclass methods have a receiver")
+                for what, literal, type_ref in values:
+                    try:
+                        check_literal(literal, type_ref, project.dataclasses)
+                    except LiteralError as exc:
+                        fail(f"{what}: {exc}")

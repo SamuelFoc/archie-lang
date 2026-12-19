@@ -110,6 +110,7 @@ export function ComponentEditor({
 
       <Methods
         methods={component.methods}
+        ownerId={component.id}
         stateNames={component.state.map((f) => f.name)}
         adding={adding === "method"}
         onAddingEnd={end}

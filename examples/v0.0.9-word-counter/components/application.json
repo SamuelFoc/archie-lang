@@ -1,0 +1,17 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Count the words of a text.",
+    "dependencies": [{"name": "wordCounter", "target": "word-counter"}],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [{"name": "text", "type": "String"}],
+            "returns": "Integer",
+            "description": "Use wordCounter to count words in the supplied text and return the result.",
+            "tests": [
+                {"name": "three words", "arguments": {"text": "\"Hello from Archie\""}, "expected": "3"}
+            ]
+        }
+    ]
+}

@@ -55,7 +55,9 @@ class DockerRunner:
         self.memory = memory
         self.cpus = cpus
 
-    def command(self, source_dir: Path, name: str) -> list[str]:
+    def command(
+        self, source_dir: Path, name: str, entry: str = ENTRY_FILE
+    ) -> list[str]:
         return [
             "docker", "run", "--rm", "-i",
             "--name", name,
@@ -73,7 +75,7 @@ class DockerRunner:
             "--workdir", "/app",
             "--env", "PYTHONDONTWRITEBYTECODE=1",
             self.image,
-            "python", "-E", "-s", f"/app/{ENTRY_FILE}",
+            "python", "-E", "-s", f"/app/{entry}",
         ]  # fmt: skip
 
     def _docker_problem(self) -> str | None:
@@ -107,7 +109,11 @@ class DockerRunner:
     def available(self) -> bool:
         return self._docker_problem() is None
 
-    def run(self, source_dir: Path, arguments: dict[str, Any]) -> RunResult:
+    def run(
+        self, source_dir: Path, arguments: Any, entry: str = ENTRY_FILE
+    ) -> RunResult:
+        """Run `entry` (the program, or the test runner) with `arguments` as
+        JSON on stdin."""
         problem = self._docker_problem()
         if problem:
             return RunResult(status="unavailable", error=problem)
@@ -116,7 +122,7 @@ class DockerRunner:
         start = time.monotonic()
         try:
             proc = subprocess.run(
-                self.command(source_dir.resolve(), name),
+                self.command(source_dir.resolve(), name, entry),
                 input=json.dumps(arguments),
                 capture_output=True,
                 text=True,

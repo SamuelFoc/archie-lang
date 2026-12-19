@@ -111,6 +111,12 @@ A Parameter has `name` and `type` fields. Names must be unique within the method
 
 Descriptions may be blank while a program is being drafted (see §9), but must be nonempty for a build. They should state outcomes, edge cases and guarantees. They are natural language, not formally executable predicates. If a method description contradicts its signature or other contracts, the compiler should report the conflict rather than silently change the contract. Successful code generation is not proof of behavioral correctness.
 
+## 6a. Tests
+
+A method may carry declarative tests: `{"name", "arguments": {param: literal}, "expected": literal, "receiver": literal}`, shown as `test "two words": count(text="Hello world") → 2`. Values are Python-style literals (§4a), checked against the method's types. Arguments must match the parameters exactly; `expected` is empty for Void methods (the call must succeed); `receiver` is the instance for dataclass methods and empty otherwise. Test names are unique per method. Tests on interfaces are not supported yet.
+
+Tests run in the sandbox against a build, with freshly constructed objects per test (a component's default instance with its dependencies, resolved through the chosen composition). Results are compared after JSON encoding; Floats within 1e-9. A test whose method is missing from the build or whose signature changed since is skipped as out of date. Tests are part of their method's compilation context (examples the implementation must satisfy), so changing a test regenerates that method; Archie never changes expected values.
+
 ## 7. Types
 
 A type reference is a string: a built-in type below, a dataclass **ID** (for example `money`) or `List[T]`. Dataclasses are referenced by stable ID, like components, so renaming a dataclass never breaks references; tools display names. Whitespace in type references is not significant.
@@ -324,3 +330,12 @@ The core models can parse and serialize the example. A subsequent loader and sem
   so changing it regenerates them too; changing an implementation behind an
   interface does not affect consumers. Builds record a source hash, file
   hashes, method cache keys and statistics, and stay runnable.
+- **v0.0.9 (Layer 9):** declarative method tests (§6a) and named
+  compositions: `composition.json` is the `default` composition; others are
+  `compositions/<name>.json` (e.g. `testing` with fakes). Builds and test
+  runs choose a composition. Automatic binding: an interface without a
+  binding resolves to its only implementing component; several
+  implementations without a binding are an error listing the candidates.
+  Builds include `archie_test_main.py` and record method signatures. New
+  validation: `invalid_test`, `unknown_composition`. Prompt version 7 lists
+  a method's tests as examples.

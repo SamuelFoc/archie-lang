@@ -20,6 +20,7 @@ def hello_world_run(project: dict) -> dict:
             "description": 'Return the string "Hello World".',
             "visibility": "public",
             "uses": [],
+            "tests": [],
         }
     ]
     return project

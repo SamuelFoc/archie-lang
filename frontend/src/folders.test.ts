@@ -12,6 +12,7 @@ const project = (folders: string[], items: Record<string, string>): Project => (
   dataclasses: [],
   interfaces: [],
   composition: { instances: [], bindings: [] },
+  compositions: {},
   components: Object.entries(items).map(([id, folder]) => ({
     id, name: id, description: "", folder, implements: [], dependencies: [], settings: [], state: [], methods: [],
   })),

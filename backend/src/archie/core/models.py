@@ -103,6 +103,22 @@ class StateUse(SourceModel):
     writes: bool = False
 
 
+class MethodTest(SourceModel):
+    """An example the method must satisfy: call it with `arguments` and
+    expect `expected`. Values are Python-style literals (like state initial
+    values), checked against the method's types.
+
+    `receiver` is the instance for dataclass methods (`Money(cents=1, ...)`);
+    empty otherwise. `expected` is empty for Void methods (the call must
+    succeed).
+    """
+
+    name: str = Field(strict=True, min_length=1, max_length=120)
+    arguments: dict[str, str] = Field(default_factory=dict, strict=True)
+    expected: str = Field(default="", strict=True)
+    receiver: str = Field(default="", strict=True)
+
+
 class Method(SourceModel):
     name: Identifier
     description: DescriptionText = ""
@@ -111,11 +127,14 @@ class Method(SourceModel):
     visibility: Visibility = Visibility.PUBLIC
     # Component state this method reads or replaces; empty means none.
     uses: list[StateUse] = Field(default_factory=list, strict=True)
+    # Declarative tests (Layer 9).
+    tests: list[MethodTest] = Field(default_factory=list, strict=True)
 
     @model_validator(mode="after")
     def validate_parameter_names(self) -> "Method":
         _require_unique([p.name for p in self.parameters], "parameter name")
         _require_unique([u.name for u in self.uses], "state use")
+        _require_unique([t.name for t in self.tests], "test name")
         return self
 
 
@@ -341,13 +360,40 @@ class ProjectManifest(SourceModel):
         return data
 
 
+CompositionName = Annotated[
+    str, StringConstraints(strict=True, pattern=r"^[a-z][a-z0-9]*([-_][a-z0-9]+)*$")
+]
+
+DEFAULT_COMPOSITION = "default"
+
+
 class Project(ProjectManifest):
     """Combined in-memory representation of manifest and component files."""
 
     components: list[Component] = Field(strict=True)
     dataclasses: list[Dataclass] = Field(default_factory=list, strict=True)
     interfaces: list[Interface] = Field(default_factory=list, strict=True)
+    # The default composition (`composition.json`) and further named ones
+    # (`compositions/<name>.json`), e.g. "testing" with fakes.
     composition: Composition = Field(default_factory=Composition)
+    compositions: dict[CompositionName, Composition] = Field(
+        default_factory=dict, strict=True
+    )
+
+    @model_validator(mode="after")
+    def validate_composition_names(self) -> "Project":
+        if DEFAULT_COMPOSITION in self.compositions:
+            raise ValueError('"default" is the name of composition.json')
+        return self
+
+    def composition_named(self, name: str) -> Composition:
+        """The default composition or a named one; KeyError if unknown."""
+        if name == DEFAULT_COMPOSITION:
+            return self.composition
+        return self.compositions[name]
+
+    def composition_names(self) -> list[str]:
+        return [DEFAULT_COMPOSITION, *sorted(self.compositions)]
 
 
 def _require_unique(names: list[str], label: str) -> None:

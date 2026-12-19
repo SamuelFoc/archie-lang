@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/builds/{build_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Build
+         * @description Run the saved project's tests against this build.
+         */
+        post: operations["test_build_builds__build_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -276,6 +296,11 @@ export interface components {
         };
         /** BuildIn */
         BuildIn: {
+            /**
+             * Composition
+             * @default default
+             */
+            composition: string;
             /** Provider */
             provider?: string | null;
             /** Reasoning Effort */
@@ -296,6 +321,11 @@ export interface components {
              * @default
              */
             compiler_version: string;
+            /**
+             * Composition
+             * @default default
+             */
+            composition: string;
             /**
              * Created At
              * Format: date-time
@@ -328,6 +358,13 @@ export interface components {
              * @default {}
              */
             method_keys: {
+                [key: string]: string;
+            };
+            /**
+             * Method Signatures
+             * @default {}
+             */
+            method_signatures: {
                 [key: string]: string;
             };
             /** Model */
@@ -799,6 +836,8 @@ export interface components {
             parameters?: components["schemas"]["Parameter"][];
             /** Returns */
             returns: string;
+            /** Tests */
+            tests?: components["schemas"]["MethodTest-Input"][];
             /** Uses */
             uses?: components["schemas"]["StateUse-Input"][];
             /** @default public */
@@ -817,10 +856,68 @@ export interface components {
             parameters: components["schemas"]["Parameter"][];
             /** Returns */
             returns: string;
+            /** Tests */
+            tests: components["schemas"]["MethodTest-Output"][];
             /** Uses */
             uses: components["schemas"]["StateUse-Output"][];
             /** @default public */
             visibility: components["schemas"]["Visibility"];
+        };
+        /**
+         * MethodTest
+         * @description An example the method must satisfy: call it with `arguments` and
+         *     expect `expected`. Values are Python-style literals (like state initial
+         *     values), checked against the method's types.
+         *
+         *     `receiver` is the instance for dataclass methods (`Money(cents=1, ...)`);
+         *     empty otherwise. `expected` is empty for Void methods (the call must
+         *     succeed).
+         */
+        "MethodTest-Input": {
+            /** Arguments */
+            arguments?: {
+                [key: string]: string;
+            };
+            /**
+             * Expected
+             * @default
+             */
+            expected: string;
+            /** Name */
+            name: string;
+            /**
+             * Receiver
+             * @default
+             */
+            receiver: string;
+        };
+        /**
+         * MethodTest
+         * @description An example the method must satisfy: call it with `arguments` and
+         *     expect `expected`. Values are Python-style literals (like state initial
+         *     values), checked against the method's types.
+         *
+         *     `receiver` is the instance for dataclass methods (`Money(cents=1, ...)`);
+         *     empty otherwise. `expected` is empty for Void methods (the call must
+         *     succeed).
+         */
+        "MethodTest-Output": {
+            /** Arguments */
+            arguments: {
+                [key: string]: string;
+            };
+            /**
+             * Expected
+             * @default
+             */
+            expected: string;
+            /** Name */
+            name: string;
+            /**
+             * Receiver
+             * @default
+             */
+            receiver: string;
         };
         /** Parameter */
         Parameter: {
@@ -837,6 +934,10 @@ export interface components {
             /** Components */
             components: components["schemas"]["Component-Input"][];
             composition?: components["schemas"]["Composition-Input"];
+            /** Compositions */
+            compositions?: {
+                [key: string]: components["schemas"]["Composition-Input"];
+            };
             /** Dataclasses */
             dataclasses?: components["schemas"]["Dataclass-Input"][];
             /** Entry Method */
@@ -863,6 +964,10 @@ export interface components {
             /** Components */
             components: components["schemas"]["Component-Output"][];
             composition: components["schemas"]["Composition-Output"];
+            /** Compositions */
+            compositions: {
+                [key: string]: components["schemas"]["Composition-Output"];
+            };
             /** Dataclasses */
             dataclasses: components["schemas"]["Dataclass-Output"][];
             /** Entry Method */
@@ -1069,6 +1174,91 @@ export interface components {
              */
             writes: boolean;
         };
+        /**
+         * TestIn
+         * @description Which tests to run: all, one component's, or one method's.
+         */
+        TestIn: {
+            /** Component Id */
+            component_id?: string | null;
+            /** Method */
+            method?: string | null;
+        };
+        /** TestReport */
+        TestReport: {
+            /** Build Id */
+            build_id: string;
+            /** Composition */
+            composition: string;
+            /** Results */
+            results: components["schemas"]["TestResult"][];
+            /**
+             * Stderr
+             * @default
+             */
+            stderr: string;
+            summary: components["schemas"]["TestSummary"];
+        };
+        /** TestResult */
+        TestResult: {
+            /** Actual */
+            actual: unknown;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+            /** Error */
+            error: string | null;
+            /** Expected */
+            expected: unknown;
+            /** Method */
+            method: string;
+            /** Name */
+            name: string;
+            /** Owner */
+            owner: string;
+            /** Owner Id */
+            owner_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "error" | "skipped";
+        };
+        /** TestSummary */
+        TestSummary: {
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Passed
+             * @default 0
+             */
+            passed: number;
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -1156,6 +1346,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_build_builds__build_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                build_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TestIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestReport"];
                 };
             };
             /** @description Validation Error */
@@ -1568,4 +1793,5 @@ export const archieTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["
 export const diagnosticSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Diagnostic"]["severity"]> = ["error", "warning"];
 export const jobOutStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["JobOut"]["status"]> = ["running", "succeeded", "failed"];
 export const runResultStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunResult"]["status"]> = ["success", "error", "timeout", "unavailable"];
+export const testResultStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TestResult"]["status"]> = ["passed", "failed", "error", "skipped"];
 export const visibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Visibility"]> = ["public", "private"];

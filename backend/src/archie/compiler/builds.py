@@ -63,6 +63,9 @@ class BuildManifest(BaseModel):
     statistics: BuildStatistics = BuildStatistics()
     compiler_version: str = ""
     prompt_version: str = ""
+    composition: str = "default"  # Which composition assembled this build.
+    # "<owner id>.<method>" -> signature of every compiled method (tests).
+    method_signatures: dict[str, str] = {}
 
 
 class DataclassShape(BaseModel):

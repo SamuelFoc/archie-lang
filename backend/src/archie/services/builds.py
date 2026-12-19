@@ -34,8 +34,8 @@ class InvalidArgumentsError(ValueError):
         self.problems = problems
 
 
-def validate(project: Project) -> list[Diagnostic]:
-    diagnostics = validate_project(project)
+def validate(project: Project, composition: str = "default") -> list[Diagnostic]:
+    diagnostics = validate_project(project, composition)
     diagnostics += python_target.check_names(project)
     return diagnostics
 
@@ -61,6 +61,7 @@ def build(
     emit: EventSink = _ignore,
     cache=None,
     regenerate: bool = False,
+    composition: str = "default",
 ) -> BuildOutcome:
     """Validate, generate and store a build of a source snapshot. With a
     cache, unchanged method contexts reuse validated implementations."""
@@ -76,7 +77,7 @@ def build(
             "reasoning_effort": effort,
         },
     )
-    diagnostics = validate(project)
+    diagnostics = validate(project, composition)
     if has_errors(diagnostics):
         emit("validation_failed", {"diagnostics": _dump(diagnostics)})
         return BuildOutcome(diagnostics=diagnostics, build=None)
@@ -89,6 +90,7 @@ def build(
         emit=emit,
         cache=cache,
         regenerate=regenerate,
+        composition=composition,
     )
     diagnostics += result.diagnostics
     if has_errors(diagnostics):
@@ -120,6 +122,8 @@ def build(
         entry_method=entry.name,
         entry_parameters=entry.parameters,
         entry_returns=entry.returns,
+        composition=composition,
+        method_signatures=python_target.method_signatures(project, composition),
         dataclasses=[
             DataclassShape(id=d.id, name=d.name, fields=d.fields)
             for d in project.dataclasses

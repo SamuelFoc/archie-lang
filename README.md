@@ -6,7 +6,7 @@ behavior; implementations are generated build artifacts.
 
 - Language specification: [docs/language-spec.md](docs/language-spec.md)
 - Roadmap: [docs/implementation-plan.md](docs/implementation-plan.md)
-- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.8 (Layer 8)**, with incremental compilation:
+- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.9 (Layer 9)**, with declarative tests and incremental compilation:
   compose programs from components (with state, settings and interfaces),
   immutable dataclasses and a composition that wires implementations, in the
   browser IDE, compile method implementations with an LLM (OpenAI) or the offline

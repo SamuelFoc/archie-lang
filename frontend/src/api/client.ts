@@ -9,6 +9,7 @@ import type {
   ProjectResponse,
   ProjectSummary,
   RunResult,
+  TestReport,
   ValidationIssue,
   ValidationResponse,
 } from "./types";
@@ -80,10 +81,21 @@ export const api = {
     provider: string | null,
     reasoningEffort: string | null,
     regenerate = false,
+    composition = "default",
   ) =>
     request<Job>(`/projects/${encodeURIComponent(id)}/builds`, {
       method: "POST",
-      body: JSON.stringify({ provider, reasoning_effort: reasoningEffort, regenerate }),
+      body: JSON.stringify({
+        provider,
+        reasoning_effort: reasoningEffort,
+        regenerate,
+        composition,
+      }),
+    }),
+  runTests: (buildId: string, scope: { component_id?: string; method?: string } = {}) =>
+    request<TestReport>(`/builds/${encodeURIComponent(buildId)}/test`, {
+      method: "POST",
+      body: JSON.stringify(scope),
     }),
   listBuilds: (id: string) =>
     request<BuildManifest[]>(`/projects/${encodeURIComponent(id)}/builds`),

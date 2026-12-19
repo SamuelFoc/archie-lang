@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Dataclass, Method, Parameter, StateUse } from "./api/types";
 import { draftBlur } from "./AddLine";
+import { Tests, newTest } from "./Tests";
 import { SuggestInput } from "./ComponentPicker";
 import type { SuggestOption } from "./ComponentPicker";
 import { highlightType, typeOptions } from "./typeOptions";
@@ -114,6 +115,8 @@ interface MethodsProps {
   owner?: "component" | "dataclass" | "interface";
   /** The component's state fields, which methods may declare in `uses`. */
   stateNames?: string[];
+  /** Owner ID (component or dataclass), for tests and their results. */
+  ownerId?: string;
   /** Show the empty row for a new method (opened from the card's add line). */
   adding?: boolean;
   onAddingEnd?: () => void;
@@ -135,6 +138,7 @@ export function Methods({
   stateNames = [],
   adding = true,
   onAddingEnd = () => {},
+  ownerId = "",
 }: MethodsProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const k = KIND[kind];
@@ -152,6 +156,7 @@ export function Methods({
         returns: fixedReturn?.value ?? "Void",
         visibility: "public",
         uses: [],
+        tests: [],
       },
     ]);
     // Continue with the new method's parameters.
@@ -175,6 +180,7 @@ export function Methods({
           returnOptions={returnOptions}
           fixedReturn={fixedReturn}
           isEntry={entryName !== null && method.name === entryName}
+          ownerId={ownerId}
           stateNames={stateNames}
           {...(onMakeEntry ? { onMakeEntry: () => onMakeEntry(method.name) } : {})}
           onChange={(m) => onChange(replaceAt(methods, index, m))}
@@ -209,6 +215,7 @@ interface MethodEditorProps {
   returnOptions: SuggestOption[];
   fixedReturn: SuggestOption | undefined;
   isEntry: boolean;
+  ownerId: string;
   stateNames: string[];
   onMakeEntry?: () => void;
   onChange: (method: Method) => void;
@@ -224,6 +231,7 @@ function MethodEditor({
   returnOptions,
   fixedReturn,
   isEntry,
+  ownerId,
   stateNames,
   onMakeEntry,
   onChange,
@@ -348,6 +356,23 @@ function MethodEditor({
           />
         )}
         <span className="spacer" />
+        {owner !== "interface" && (
+          <button
+            type="button"
+            className="icon add-test"
+            aria-label={`Add test to ${method.name}`}
+            title="Add a test (an example this method must satisfy)"
+            onClick={() => {
+              onChange({ ...method, tests: [...method.tests, newTest(method)] });
+              focusLater(
+                rowRef.current,
+                `[data-test="${method.tests.length}"] [aria-label="Test name"]`,
+              );
+            }}
+          >
+            ✓+
+          </button>
+        )}
         {onMakeEntry && !isEntry && (
           <button
             type="button"
@@ -377,6 +402,14 @@ function MethodEditor({
         placeholder={`Describe what this ${kind} does…`}
         onChange={(e) => onChange({ ...method, description: e.target.value })}
       />
+      {owner !== "interface" && (
+        <Tests
+          ownerId={ownerId}
+          method={method}
+          receiver={owner === "dataclass" && kind === "method"}
+          onChange={(tests) => onChange({ ...method, tests })}
+        />
+      )}
     </article>
   );
 }
