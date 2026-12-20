@@ -23,7 +23,8 @@ export function typeOptions(
   { allowVoid }: { allowVoid: boolean },
 ): SuggestOption[] {
   const scalars = [
-    ...ARCHIE_TYPES.filter((t) => allowVoid || t !== "Void").map((t) => ({ value: t, label: t })),
+    ...ARCHIE_TYPES.filter((t) => t !== "Void").map((t) => ({ value: t, label: t })),
+    ...(allowVoid ? [{ value: "Void", label: "Void" }] : []),
     ...dataclasses.map((d) => ({ value: d.id, label: d.name })),
   ];
   const values = scalars.filter((t) => t.value !== "Void");

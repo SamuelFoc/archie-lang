@@ -1,0 +1,75 @@
+{
+  "id": "invoice-calculator",
+  "name": "InvoiceCalculator",
+  "description": "Compute invoices for orders.",
+  "folder": "",
+  "implements": [],
+  "dependencies": [],
+  "settings": [
+    {
+      "name": "vatRate",
+      "type": "Decimal",
+      "default": "0.20",
+      "description": "VAT rate, e.g. 0.20 for 20 %."
+    },
+    {
+      "name": "paymentTerm",
+      "type": "Duration",
+      "default": "\"P14D\"",
+      "description": "Time to pay after the order was placed."
+    }
+  ],
+  "state": [],
+  "methods": [
+    {
+      "name": "invoice",
+      "description": "Fail with InvalidOrder(reason=\"empty\") for an order without lines and InvalidOrder(reason=\"shipped\") for a shipped order. Otherwise subtotal is the sum of quantity * unitPrice over all lines, vat is subtotal * vatRate rounded half-up to cents, total is subtotal + vat, and dueDate is the UTC date of placedAt + paymentTerm.",
+      "parameters": [
+        {
+          "name": "order",
+          "type": "order"
+        }
+      ],
+      "returns": "invoice",
+      "visibility": "public",
+      "uses": [],
+      "tests": [
+        {
+          "name": "two lines",
+          "arguments": {
+            "order": "Order(lines=[OrderLine(product=\"pen\", quantity=2, unitPrice=1.25), OrderLine(product=\"pad\", quantity=1, unitPrice=2.50)], status=OrderStatus.paid, placedAt=\"2026-12-20T23:30:00Z\")"
+          },
+          "expected": "Invoice(subtotal=5.00, vat=1.00, total=6.00, dueDate=\"2027-01-03\")",
+          "receiver": ""
+        },
+        {
+          "name": "rounds vat to cents",
+          "arguments": {
+            "order": "Order(lines=[OrderLine(product=\"ink\", quantity=1, unitPrice=12.33)], status=OrderStatus.open, placedAt=\"2026-02-20T08:00:00Z\")"
+          },
+          "expected": "Invoice(subtotal=12.33, vat=2.47, total=14.80, dueDate=\"2026-03-06\")",
+          "receiver": ""
+        },
+        {
+          "name": "empty",
+          "arguments": {
+            "order": "Order(lines=[], status=OrderStatus.open, placedAt=\"2026-12-20T10:00:00Z\")"
+          },
+          "expected": "InvalidOrder(reason=\"empty\")",
+          "receiver": ""
+        },
+        {
+          "name": "shipped",
+          "arguments": {
+            "order": "Order(lines=[OrderLine(product=\"pen\", quantity=1, unitPrice=1)], status=OrderStatus.shipped, placedAt=\"2026-12-20T10:00:00Z\")"
+          },
+          "expected": "InvalidOrder(reason=\"shipped\")",
+          "receiver": ""
+        }
+      ],
+      "fails": [
+        "invalid-order"
+      ]
+    }
+  ]
+}

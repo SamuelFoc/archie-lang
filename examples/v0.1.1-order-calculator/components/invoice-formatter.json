@@ -1,0 +1,36 @@
+{
+  "id": "invoice-formatter",
+  "name": "InvoiceFormatter",
+  "description": "Write invoices as text.",
+  "folder": "",
+  "implements": [],
+  "dependencies": [],
+  "settings": [],
+  "state": [],
+  "methods": [
+    {
+      "name": "format",
+      "description": "Return the lines \"Subtotal: S\", \"VAT: V\", \"Total: T\" and \"Due: D\" separated by \"\\n\", with amounts written with exactly two decimals and the due date as YYYY-MM-DD.",
+      "parameters": [
+        {
+          "name": "invoice",
+          "type": "invoice"
+        }
+      ],
+      "returns": "String",
+      "visibility": "public",
+      "uses": [],
+      "tests": [
+        {
+          "name": "invoice",
+          "arguments": {
+            "invoice": "Invoice(subtotal=5, vat=1.0, total=6.00, dueDate=\"2027-01-03\")"
+          },
+          "expected": "\"Subtotal: 5.00\\nVAT: 1.00\\nTotal: 6.00\\nDue: 2027-01-03\"",
+          "receiver": ""
+        }
+      ],
+      "fails": []
+    }
+  ]
+}

@@ -20,6 +20,7 @@ from archie.compiler.python_target import TEST_ENTRY_FILE
 from archie.compiler.python_target import method_signatures
 from archie.core.literals import LiteralError
 from archie.core.literals import check_literal
+from archie.core.literals import expected_error
 from archie.core.models import Method
 from archie.core.models import MethodTest
 from archie.core.models import Project
@@ -39,6 +40,9 @@ class TestResult(BaseModel):
     expected: Any = None
     actual: Any = None
     error: str | None = None
+    # Display strings of declared errors: the one raised, the one expected.
+    failure: str | None = None
+    expected_failure: str | None = None
     duration_ms: int = 0
 
 
@@ -143,19 +147,25 @@ def run_tests(
                 )
                 continue
             try:
+                types = project.value_types()
                 arguments = {
-                    p.name: check_literal(
-                        test.arguments.get(p.name, ""), p.type, project.dataclasses
-                    )
+                    p.name: check_literal(test.arguments.get(p.name, ""), p.type, types)
                     for p in m.parameters
                 }
-                expected = (
-                    None
-                    if m.returns == "Void"
-                    else check_literal(test.expected, m.returns, project.dataclasses)
+                failure = (
+                    expected_error(test.expected, m, types)
+                    if test.expected.strip()
+                    else None
                 )
+                expect_error = None
+                expected = None
+                if failure is not None:
+                    error, fields = failure
+                    expect_error = {"name": error.name, "fields": fields}
+                elif m.returns != "Void":
+                    expected = check_literal(test.expected, m.returns, types)
                 receiver = (
-                    check_literal(test.receiver, owner.id, project.dataclasses)
+                    check_literal(test.receiver, owner.id, types)
                     if kind == "method" and owner in project.dataclasses
                     else None
                 )
@@ -172,9 +182,14 @@ def run_tests(
                     "method": m.name,
                     "arguments": arguments,
                     "receiver": receiver,
+                    "expected": expected,
+                    "expect_error": expect_error,
                 }
             )
-            pending[call_id] = (add(owner, m, test, "error"), expected)
+            result = add(owner, m, test, "error")
+            if expect_error is not None:
+                result.expected_failure = test.expected.strip()
+            pending[call_id] = (result, expected)
 
     stderr = ""
     if calls:
@@ -191,13 +206,22 @@ def run_tests(
             for outcome in run.value:
                 result, expected = pending[outcome["id"]]
                 result.expected = expected
+                if outcome.get("failure") is not None:
+                    result.failure = outcome["error"]
+                    result.status = "passed" if outcome.get("matches") else "failed"
+                    continue
                 if not outcome["ok"]:
                     result.error = outcome["error"]
                     continue
                 result.actual = outcome["value"]
-                result.status = (
-                    "passed" if values_equal(result.actual, expected) else "failed"
-                )
+                if result.expected_failure is not None:
+                    result.status = "failed"  # Returned instead of failing.
+                elif "matches" in outcome:
+                    result.status = "passed" if outcome["matches"] else "failed"
+                else:
+                    result.status = (
+                        "passed" if values_equal(result.actual, expected) else "failed"
+                    )
 
     summary = TestSummary(
         total=len(results),

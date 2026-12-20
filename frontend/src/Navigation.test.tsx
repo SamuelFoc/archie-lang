@@ -10,11 +10,11 @@ import { UsedBy } from "./UsedBy";
 import type { Diagnostic, Method, Project } from "./api/types";
 
 const method = (name: string, extra: Partial<Method> = {}): Method => ({
-  name, description: "", parameters: [], returns: "String", visibility: "public", uses: [], tests: [], ...extra,
+  name, description: "", parameters: [], returns: "String", visibility: "public", uses: [], tests: [], fails: [], ...extra,
 });
 
 const project: Project = {
-  schema_version: 1, name: "P", root_component: "app", entry_method: "run", folders: [],
+  schema_version: 1, enums: [], errors: [], name: "P", root_component: "app", entry_method: "run", folders: [],
   interfaces: [], composition: { instances: [], bindings: [] }, compositions: {},
   components: [
     { id: "app", name: "Application", description: "", folder: "", implements: [],

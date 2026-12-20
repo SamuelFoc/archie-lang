@@ -16,6 +16,14 @@ export type Dependency = Schemas["Dependency"];
 export type Component = Schemas["Component-Output"];
 export type Dataclass = Schemas["Dataclass-Output"];
 export type DataclassField = Schemas["DataclassField-Output"];
+export type EnumType = Schemas["EnumType-Output"];
+export type EnumValue = Schemas["EnumValue-Output"];
+export type ErrorType = Schemas["ErrorType-Output"];
+/** Anything with an ID and a name: dataclasses, enums, errors, interfaces. */
+export interface Named {
+  id: string;
+  name: string;
+}
 export type StateField = Schemas["StateField-Output"];
 export type SettingField = Schemas["SettingField-Output"];
 export type Interface = Schemas["Interface-Output"];

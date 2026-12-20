@@ -4,17 +4,31 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 11 — MVP stabilization (v0.1.0): implemented, awaiting user
-testing.** Layer 9 is committed (`d0a1f62`, not pushed); Layers 10 and 11
-are not committed. Part 1 of the roadmap is complete; next:
-[implementation-plan-2.md](implementation-plan-2.md), Layer 12. Open
+**Layer 12 — vocabulary of real apps (v0.1.1): implemented, not
+committed.** Layers 10–11 are committed (`0c5c969`, not pushed). Next:
+[implementation-plan-2.md](implementation-plan-2.md), Layer 13. Open
 proposals (not built): tests of unreachable components (e.g. EuroFormatter
 in the testing build of v0.1.0-expense-report is skipped); default values /
 omittable parameters; `T?`; factories returning `List[Self]`; one-line
 `instance x: Iface = C(...)`; per-dependency bindings; interface contract
-tests; stateful call sequences in tests; narrower cache keys (every
-method's context includes every dataclass). Do not start until the user
-asks.
+tests; stateful call sequences in tests; narrower cache keys; Duration with
+months/years; non-UTC DateTime. Do not start until the user asks.
+
+## Layer 12 — done
+
+Decisions (agreed with the user): Date/DateTime/Duration are ISO strings
+typed by context; Decimal is a JSON string, a literal number read exactly
+from the source; enum literals `OrderStatus.paid`; undeclared errors are
+enforced at run time by method wrappers (`UndeclaredError`, an internal
+error) and statically for `raise`; constraint violations raise the built-in
+`InvalidValue`, declared everywhere; Duration is limited to D/H/M/S.
+
+Verification (2026-12-20): backend 358 pytest tests pass (Docker: declared
+failure envelope, expected-error tests, undeclared error → internal error,
+`__post_init__` bounds, order example reference implementation); ruff
+clean; frontend tsc and 72 Vitest tests pass. Example
+`v0.1.1-order-calculator` (LLM; also in `workspace/`). **Not verified: the
+example with the real OpenAI provider** (opt-in `ARCHIE_LLM_SMOKE_TEST`).
 
 ## Layer 11 — done
 
@@ -343,6 +357,7 @@ Restructured with the user on 2026-11-29 (`implementation-plan.md` updated):
 | 9 | v0.0.9 | Declarative method testing (was Layer 6) |
 | 10 | v0.0.10 | Richer capabilities: Optional types etc. (was Layer 7; records → dataclasses) |
 | 11 | v0.1.0 | MVP stabilization (was Layer 8) |
+| 12 | v0.1.1 | Decimal/Date/DateTime/Duration, enums, constraints, declared errors |
 
 Decisions behind it:
 

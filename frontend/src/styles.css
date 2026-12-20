@@ -580,6 +580,14 @@ button.icon.toolbar-icon:hover:not(:disabled), button.icon.toolbar-icon.active {
 
 /* Layer 7: interfaces and composition. */
 .kind.interface { color: var(--syn-section); }
+.kind.enum { color: var(--syn-literal); }
+.kind.error { color: var(--danger, #d32f2f); }
+.result-failed { color: var(--syn-section); font-weight: 600; }
+.error-name { color: var(--danger, #d32f2f); }
+.bounds { display: inline-flex; gap: 6px; margin-left: 10px; }
+.bound .punct { margin-right: 2px; }
+.decl:not(:hover):not(:focus-within) .bound:not(.set) { display: none; }
+.decl-comment { color: var(--muted); margin-left: 12px; flex: 1; }
 .kind.composition { border: none; font-size: 12px; padding: 0 2px; color: var(--muted); }
 .implements { display: inline-flex; align-items: baseline; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; }
 .class-colon { margin-right: 8px !important; }

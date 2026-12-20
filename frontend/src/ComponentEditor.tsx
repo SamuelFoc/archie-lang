@@ -1,4 +1,4 @@
-import type { Component, Dataclass, Instance, Interface } from "./api/types";
+import type { Component, Instance, Interface, Named } from "./api/types";
 import { useState } from "react";
 
 import { AddLine, draftBlur } from "./AddLine";
@@ -10,7 +10,8 @@ import { Settings, State } from "./State";
 interface ComponentEditorProps {
   component: Component;
   components: Component[];
-  dataclasses: Dataclass[];
+  dataclasses: Named[];
+  errors?: Named[];
   interfaces?: Interface[];
   instances?: Instance[];
   isRoot: boolean;
@@ -26,6 +27,7 @@ export function ComponentEditor({
   component,
   components,
   dataclasses,
+  errors = [],
   interfaces = [],
   instances = [],
   isRoot,
@@ -115,6 +117,7 @@ export function ComponentEditor({
         adding={adding === "method"}
         onAddingEnd={end}
         dataclasses={dataclasses}
+        errors={errors}
         entryName={entryName}
         onMakeEntry={onMakeEntry}
         onChange={(methods) => onChange({ ...component, methods })}

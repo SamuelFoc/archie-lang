@@ -11,6 +11,7 @@ import { ComponentEditor } from "./ComponentEditor";
 import { BuildFiles } from "./BuildFiles";
 import { CodeViewer } from "./CodeViewer";
 import { DataclassEditor } from "./DataclassEditor";
+import { EnumEditor, ErrorEditor } from "./ValueTypeEditors";
 import { CompositionEditor } from "./CompositionEditor";
 import { InterfaceEditor } from "./InterfaceEditor";
 import { COMPOSITION_ID, ProjectTree, compositionId, compositionOf } from "./ProjectTree";
@@ -28,6 +29,9 @@ import type {
   BuildManifest,
   Component,
   Dataclass,
+  EnumType,
+  ErrorType,
+  Named,
   Diagnostic,
   Graph,
   Interface,
@@ -179,6 +183,8 @@ export default function App() {
         (compositionOf(cid) ?? "") in project.compositions ||
         project.components.some((c) => c.id === cid) ||
         project.dataclasses.some((d) => d.id === cid) ||
+        project.enums.some((e) => e.id === cid) ||
+        project.errors.some((e) => e.id === cid) ||
         project.interfaces.some((i) => i.id === cid);
       const kept = current.filter(exists);
       return kept.length > 0 ? kept : [project.root_component];
@@ -440,6 +446,11 @@ export default function App() {
   const selected = draft?.components.find((c) => c.id === selectedId) ?? null;
   const selectedDataclass = draft?.dataclasses.find((d) => d.id === selectedId) ?? null;
   const selectedInterface = draft?.interfaces.find((i) => i.id === selectedId) ?? null;
+  const selectedEnum = draft?.enums.find((e) => e.id === selectedId) ?? null;
+  const selectedError = draft?.errors.find((e) => e.id === selectedId) ?? null;
+  // Types offered in pickers (errors are not value types; they go in fails).
+  const valueTypes = draft ? [...draft.dataclasses, ...draft.enums] : [];
+  const errorTypes = draft?.errors ?? [];
   const selectedComposition = compositionOf(selectedId);
   const compositionNames = draft ? ["default", ...Object.keys(draft.compositions).sort()] : [];
   // Tests use "testing" when it exists, unless another one was chosen.
@@ -456,12 +467,16 @@ export default function App() {
     draft?.components.find((c) => c.id === id)?.name ??
     draft?.dataclasses.find((d) => d.id === id)?.name ??
     draft?.interfaces.find((i) => i.id === id)?.name ??
+    draft?.enums.find((e) => e.id === id)?.name ??
+    draft?.errors.find((e) => e.id === id)?.name ??
     (compositionOf(id) !== null ? `Composition ${compositionOf(id)}` : id);
   // Components and dataclasses share one ID namespace.
   const takenIds = () => [
     ...(draft?.components ?? []).map((c) => c.id),
     ...(draft?.dataclasses ?? []).map((d) => d.id),
     ...(draft?.interfaces ?? []).map((i) => i.id),
+    ...(draft?.enums ?? []).map((e) => e.id),
+    ...(draft?.errors ?? []).map((e) => e.id),
     ...(draft?.composition.instances ?? []).map((i) => i.id),
   ];
 
@@ -528,6 +543,42 @@ export default function App() {
       ],
     });
     setTrail([id]);
+  };
+
+  const createEnum = (name: string, folder: string) => {
+    if (!draft) return;
+    const id = suggestId(name, takenIds());
+    setDraft({ ...draft, enums: [...draft.enums, { id, name, description: "", folder, values: [] }] });
+    setTrail([id]);
+  };
+
+  const createError = (name: string, folder: string) => {
+    if (!draft) return;
+    const id = suggestId(name, takenIds());
+    setDraft({ ...draft, errors: [...draft.errors, { id, name, description: "", folder, fields: [] }] });
+    setTrail([id]);
+  };
+
+  const updateEnum = (updated: EnumType) => {
+    if (!draft) return;
+    setDraft({ ...draft, enums: draft.enums.map((e) => (e.id === updated.id ? updated : e)) });
+  };
+
+  const updateError = (updated: ErrorType) => {
+    if (!draft) return;
+    setDraft({ ...draft, errors: draft.errors.map((e) => (e.id === updated.id ? updated : e)) });
+  };
+
+  const deleteValueType = (kind: "enum" | "error", item: Named) => {
+    if (!draft) return;
+    const effect = kind === "enum" ? "Types that use it" : "Methods that declare it";
+    if (!window.confirm(`Delete ${kind} ${item.name}? ${effect} become invalid.`)) return;
+    setDraft(
+      kind === "enum"
+        ? { ...draft, enums: draft.enums.filter((e) => e.id !== item.id) }
+        : { ...draft, errors: draft.errors.filter((e) => e.id !== item.id) },
+    );
+    setTrail([draft.root_component]);
   };
 
   const createComposition = (raw: string) => {
@@ -767,6 +818,8 @@ export default function App() {
               onCreateComponent={createComponent}
               onCreateDataclass={createDataclass}
               onCreateInterface={createInterface}
+              onCreateEnum={createEnum}
+              onCreateError={createError}
               onCreateComposition={createComposition}
             />
           ) : (
@@ -823,7 +876,8 @@ export default function App() {
             <InterfaceEditor
               key={selectedInterface.id}
               iface={selectedInterface}
-              dataclasses={draft.dataclasses}
+              dataclasses={valueTypes}
+              errors={errorTypes}
               implementers={draft.components
                 .filter((c) => c.implements.includes(selectedInterface.id))
                 .map((c) => c.name)}
@@ -837,11 +891,33 @@ export default function App() {
             <DataclassEditor
               key={selectedDataclass.id}
               dataclass={selectedDataclass}
-              dataclasses={draft.dataclasses}
+              dataclasses={valueTypes}
+              errors={errorTypes}
               onChange={updateDataclass}
               onDelete={() => deleteDataclass(selectedDataclass)}
             />
             <UsedBy project={draft} id={selectedDataclass.id} onNavigate={navigateTo} />
+            </>
+          ) : selectedEnum && draft ? (
+            <>
+              <EnumEditor
+                key={selectedEnum.id}
+                value={selectedEnum}
+                onChange={updateEnum}
+                onDelete={() => deleteValueType("enum", selectedEnum)}
+              />
+              <UsedBy project={draft} id={selectedEnum.id} onNavigate={navigateTo} />
+            </>
+          ) : selectedError && draft ? (
+            <>
+              <ErrorEditor
+                key={selectedError.id}
+                value={selectedError}
+                types={valueTypes}
+                onChange={updateError}
+                onDelete={() => deleteValueType("error", selectedError)}
+              />
+              <UsedBy project={draft} id={selectedError.id} onNavigate={navigateTo} />
             </>
           ) : selected && draft ? (
             <>
@@ -863,7 +939,8 @@ export default function App() {
                 key={selected.id}
                 component={selected}
                 components={draft.components}
-                dataclasses={draft.dataclasses}
+                dataclasses={valueTypes}
+                errors={errorTypes}
                 interfaces={draft.interfaces}
                 instances={draft.composition.instances}
                 isRoot={selected.id === draft.root_component}

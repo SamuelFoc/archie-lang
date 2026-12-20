@@ -18,6 +18,7 @@ features it exercises. Each example is a regular project directory plus an
 | [v0.0.9-word-counter](v0.0.9-word-counter) | Layer 9 | Declarative tests on methods (press Test) | OpenAI |
 | [v0.0.10-text-analyzer](v0.0.10-text-analyzer) | Layer 10 | Structured data between components, `Optional[String]` | OpenAI |
 | [v0.1.0-expense-report](v0.1.0-expense-report) | Layer 11 (MVP) | Everything together: Optional factory, Map totals, an interface with a testing composition, tests on every method | OpenAI |
+| [v0.1.1-order-calculator](v0.1.1-order-calculator) | Layer 12 | Decimal money with half-up VAT, DateTime/Date/Duration due dates, an `OrderStatus` enum, bounded fields and a declared `InvalidOrder` error with tests that expect it | OpenAI |
 
 ## Open an example in the IDE
 

@@ -8,6 +8,7 @@ import type { Method, TestResult } from "./api/types";
 
 const count: Method = {
   name: "count",
+  fails: [],
   description: "Count words.",
   parameters: [{ name: "text", type: "String" }],
   returns: "Integer",
@@ -31,7 +32,7 @@ function Harness({ results = new Map(), onTests }: {
 
 const result = (status: TestResult["status"], actual: unknown = null): TestResult => ({
   owner_id: "word-counter", owner: "WordCounter", method: "count", name: "two words",
-  status, expected: 2, actual, error: status === "error" ? "ValueError: boom" : null, duration_ms: 1,
+  status, expected: 2, actual, error: status === "error" ? "ValueError: boom" : null, failure: null, expected_failure: null, duration_ms: 1,
 });
 
 describe("Tests", () => {

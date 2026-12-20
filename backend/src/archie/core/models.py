@@ -64,6 +64,11 @@ class ArchieType(StrEnum):
     FLOAT = "Float"
     BOOLEAN = "Boolean"
     VOID = "Void"
+    # Layer 12.
+    DECIMAL = "Decimal"
+    DATE = "Date"
+    DATETIME = "DateTime"
+    DURATION = "Duration"
 
 
 class Visibility(StrEnum):
@@ -129,10 +134,13 @@ class Method(SourceModel):
     uses: list[StateUse] = Field(default_factory=list, strict=True)
     # Declarative tests (Layer 9).
     tests: list[MethodTest] = Field(default_factory=list, strict=True)
+    # Declared errors (error IDs) the method may fail with (Layer 12).
+    fails: list[ComponentId] = Field(default_factory=list, strict=True)
 
     @model_validator(mode="after")
     def validate_parameter_names(self) -> "Method":
         _require_unique([p.name for p in self.parameters], "parameter name")
+        _require_unique(self.fails, "declared error")
         _require_unique([u.name for u in self.uses], "state use")
         _require_unique([t.name for t in self.tests], "test name")
         return self
@@ -238,6 +246,10 @@ class DataclassField(SourceModel):
     name: Identifier
     type: TypeRef
     description: DescriptionText = ""
+    # Inclusive numeric bounds (literals, e.g. "1" or "0.00"); empty = none.
+    # Only for Integer, Float and Decimal fields; checked on construction.
+    min: str = Field(default="", strict=True)
+    max: str = Field(default="", strict=True)
 
     @model_validator(mode="after")
     def validate_type(self) -> "DataclassField":
@@ -285,6 +297,49 @@ class Dataclass(SourceModel):
             + [m.name for m in self.methods],
             "field, factory or method name",
         )
+        return self
+
+
+EnumValueName = Annotated[
+    str,
+    StringConstraints(strict=True, pattern=r"^[a-z][A-Za-z0-9_]*$"),
+    AfterValidator(_check_identifier),
+]
+
+
+class EnumValue(SourceModel):
+    name: EnumValueName
+    description: DescriptionText = ""
+
+
+class EnumType(SourceModel):
+    """A closed set of named values: `enum OrderStatus  new | paid | shipped`."""
+
+    id: ComponentId
+    name: Identifier
+    description: DescriptionText = ""
+    folder: FolderPath = ""
+    values: list[EnumValue] = Field(default_factory=list, strict=True)
+
+    @model_validator(mode="after")
+    def validate_values(self) -> "EnumType":
+        _require_unique([v.name for v in self.values], "enum value")
+        return self
+
+
+class ErrorType(SourceModel):
+    """A declared error: part of the public contract of the methods that
+    declare it in `fails`. Fields describe the failure (like a dataclass)."""
+
+    id: ComponentId
+    name: Identifier
+    description: DescriptionText = ""
+    folder: FolderPath = ""
+    fields: list[DataclassField] = Field(default_factory=list, strict=True)
+
+    @model_validator(mode="after")
+    def validate_fields(self) -> "ErrorType":
+        _require_unique([f.name for f in self.fields], "field name")
         return self
 
 
@@ -373,6 +428,8 @@ class Project(ProjectManifest):
     components: list[Component] = Field(strict=True)
     dataclasses: list[Dataclass] = Field(default_factory=list, strict=True)
     interfaces: list[Interface] = Field(default_factory=list, strict=True)
+    enums: list[EnumType] = Field(default_factory=list, strict=True)
+    errors: list[ErrorType] = Field(default_factory=list, strict=True)
     # The default composition (`composition.json`) and further named ones
     # (`compositions/<name>.json`), e.g. "testing" with fakes.
     composition: Composition = Field(default_factory=Composition)
@@ -395,6 +452,14 @@ class Project(ProjectManifest):
     def composition_names(self) -> list[str]:
         return [DEFAULT_COMPOSITION, *sorted(self.compositions)]
 
+    def value_types(self) -> list["Dataclass | EnumType | ErrorType"]:
+        """Every user-defined value type (for literals and Python names)."""
+        return [*self.dataclasses, *self.enums, *self.errors]
+
+    def type_names(self) -> dict[str, str]:
+        """ID -> name of dataclasses, enums and errors (display, Python)."""
+        return {t.id: t.name for t in self.value_types()}
+
 
 def _require_unique(names: list[str], label: str) -> None:
     seen: set[str] = set()
@@ -402,3 +467,13 @@ def _require_unique(names: list[str], label: str) -> None:
         if name in seen:
             raise ValueError(f"Duplicate {label}: {name}")
         seen.add(name)
+
+
+# Built in: a violated field constraint (`quantity: Integer ≥ 1`). Every
+# method may fail with it without declaring it.
+INVALID_VALUE = ErrorType(
+    id="invalid-value",
+    name="InvalidValue",
+    description="A value violates a declared constraint.",
+    fields=[DataclassField(name="message", type="String")],
+)

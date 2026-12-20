@@ -24,6 +24,8 @@ export function allFolders(project: Project): string[] {
   project.components.forEach((c) => add(c.folder));
   project.dataclasses.forEach((d) => add(d.folder));
   project.interfaces.forEach((i) => add(i.folder));
+  project.enums.forEach((e) => add(e.folder));
+  project.errors.forEach((e) => add(e.folder));
   return [...found].sort((a, b) => a.localeCompare(b));
 }
 
@@ -34,6 +36,8 @@ export function moveItem(project: Project, id: string, folder: string): Project 
     components: project.components.map((c) => (c.id === id ? { ...c, folder: to } : c)),
     dataclasses: project.dataclasses.map((d) => (d.id === id ? { ...d, folder: to } : d)),
     interfaces: project.interfaces.map((i) => (i.id === id ? { ...i, folder: to } : i)),
+    enums: project.enums.map((e) => (e.id === id ? { ...e, folder: to } : e)),
+    errors: project.errors.map((e) => (e.id === id ? { ...e, folder: to } : e)),
   };
 }
 
@@ -50,6 +54,8 @@ function remap(project: Project, fn: (path: string) => string): Project {
     components: project.components.map((c) => ({ ...c, folder: fn(c.folder) })),
     dataclasses: project.dataclasses.map((d) => ({ ...d, folder: fn(d.folder) })),
     interfaces: project.interfaces.map((i) => ({ ...i, folder: fn(i.folder) })),
+    enums: project.enums.map((e) => ({ ...e, folder: fn(e.folder) })),
+    errors: project.errors.map((e) => ({ ...e, folder: fn(e.folder) })),
   };
 }
 

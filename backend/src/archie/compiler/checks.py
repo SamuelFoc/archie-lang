@@ -97,6 +97,10 @@ def check_implementation(
     # Map dependencies are plain dicts: their methods are dict methods.
     map_aliases = {d.alias for d in request.dependencies if d.kind == "map"}
     returns_value = False
+    # Declared errors: raising an Archie error the method does not declare
+    # is rejected (InvalidValue is declared everywhere).
+    error_names = {e.name for e in request.errors}
+    declared = set(request.error_names(method.fails)) | {"InvalidValue"}
 
     problems += _state_problems(tree, method.name, state_types, reads, writes, callees)
 
@@ -110,6 +114,16 @@ def check_implementation(
             problems.append("global and nonlocal are not allowed.")
         elif isinstance(node, ast.Yield | ast.YieldFrom | ast.Await):
             problems.append("Generators and async code are not allowed.")
+        elif isinstance(node, ast.Raise) and node.exc is not None:
+            raised = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
+            name = raised.id if isinstance(raised, ast.Name) else None
+            if name in error_names and name not in declared:
+                problems.append(
+                    f"{method.name} may not raise {name}: it is not declared in "
+                    f"fails (declared: {', '.join(sorted(declared)) or 'none'})."
+                )
+            elif name in ("ArchieError", "UndeclaredError"):
+                problems.append(f"Raise a declared error, not {name}.")
         elif isinstance(node, ast.Return) and node.value is not None:
             if not (isinstance(node.value, ast.Constant) and node.value.value is None):
                 returns_value = True

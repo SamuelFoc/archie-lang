@@ -12,6 +12,7 @@ from archie.core.diagnostics import Diagnostic
 from archie.core.graph import DependencyGraph
 from archie.core.literals import LiteralError
 from archie.core.literals import check_literal
+from archie.core.literals import expected_error
 from archie.core.models import Component
 from archie.core.models import Method
 from archie.core.models import Project
@@ -39,6 +40,8 @@ def validate_project(
         [c.id for c in project.components]
         + [d.id for d in project.dataclasses]
         + [i.id for i in project.interfaces]
+        + [e.id for e in project.enums]
+        + [e.id for e in project.errors]
         + [i.id for i in project.composition.instances]
     ).items():
         if count > 1:
@@ -49,23 +52,26 @@ def validate_project(
             )
 
     # Component and dataclass names share one namespace with built-in types.
-    seen_names: set[str] = {*PRIMITIVES, "List"}
+    seen_names: set[str] = {*PRIMITIVES, "List", "Map", "Optional", "InvalidValue"}
     for item in [
         *project.components,
         *project.dataclasses,
         *project.interfaces,
+        *project.enums,
+        *project.errors,
         *project.composition.instances,
     ]:
         if item.name in seen_names:
             error(
                 "duplicate_component_name",
                 f"Name {item.name!r} is already used by another component, "
-                "dataclass, interface, instance or built-in type.",
+                "dataclass, interface, enum, error, instance or built-in type.",
                 component_id=item.id,
             )
         seen_names.add(item.name)
 
     _validate_dataclasses(project, error)
+    _validate_enums_and_errors(project, error)
     _validate_state(project, error)
     _validate_interfaces(project, error)
     _validate_tests(project, error)
@@ -147,7 +153,7 @@ def _type_uses(project: Project):
             yield owner.id, m.name, f"{owner.name}.{m.name} return type", m.returns
             for p in m.parameters:
                 yield owner.id, m.name, f"{owner.name}.{m.name}({p.name})", p.type
-    for d in project.dataclasses:
+    for d in [*project.dataclasses, *project.errors]:
         for f in d.fields:
             yield d.id, None, f"{d.name}.{f.name}", f.type
     for c in project.components:
@@ -162,19 +168,27 @@ def _type_uses(project: Project):
                 yield i.id, m.name, f"{i.name}.{m.name}({p.name})", p.type
 
 
+def _value_type_ids(project: Project) -> set[str]:
+    """IDs usable as types: dataclasses and enums (errors are not values)."""
+    return {d.id for d in project.dataclasses} | {e.id for e in project.enums}
+
+
 def _validate_dataclasses(project: Project, error) -> None:
     known = {d.id: d for d in project.dataclasses}
+    types = _value_type_ids(project)
     component_ids = {c.id for c in project.components}
 
     for owner_id, method, label, type_ref in _type_uses(project):
         for ref in dataclass_ids(type_ref):
-            if ref in known:
+            if ref in types:
                 continue
             hint = (
                 " Components are not value types."
                 if ref in component_ids
                 else " Interfaces are not value types."
                 if ref in {i.id for i in project.interfaces}
+                else " Errors are not value types: declare them in fails."
+                if ref in {e.id for e in project.errors}
                 else ""
             )
             where = {"component_id": owner_id} | ({"method": method} if method else {})
@@ -237,15 +251,74 @@ def _validate_dataclasses(project: Project, error) -> None:
         visit(d.id, [d.id])
 
 
+def _validate_enums_and_errors(project: Project, error) -> None:
+    """Enums, errors, declared failures and field constraints."""
+    from archie.core.literals import bound_type_of
+    from archie.core.literals import decimal_bound
+    from archie.core.types import NUMERIC
+
+    for e in project.enums:
+        if not e.values:
+            error("empty_enum", f"Enum {e.name} has no values.", component_id=e.id)
+    for e in project.errors:
+        if not e.description.strip():
+            error(
+                "missing_responsibility",
+                f"Error {e.name} has no description.",
+                component_id=e.id,
+            )
+
+    error_ids = {e.id for e in project.errors}
+    for owner in [
+        *project.components,
+        *project.dataclasses,
+        *project.interfaces,
+    ]:
+        for m in [*owner.methods, *getattr(owner, "factories", [])]:
+            for failure in m.fails:
+                if failure not in error_ids:
+                    error(
+                        "unknown_error",
+                        f"{owner.name}.{m.name} fails with unknown error {failure!r}.",
+                        component_id=owner.id,
+                        method=m.name,
+                    )
+
+    for owner in [*project.dataclasses, *project.errors]:
+        for f in owner.fields:
+            if not (f.min or f.max):
+                continue
+            label = f"{owner.name}.{f.name}"
+            if bound_type_of(f.type) not in NUMERIC:
+                error(
+                    "invalid_constraint",
+                    f"{label}: only Integer, Float and Decimal fields have bounds.",
+                    component_id=owner.id,
+                )
+                continue
+            try:
+                low = decimal_bound(f.min, bound_type_of(f.type)) if f.min else None
+                high = decimal_bound(f.max, bound_type_of(f.type)) if f.max else None
+            except LiteralError as exc:
+                error("invalid_constraint", f"{label}: {exc}.", component_id=owner.id)
+                continue
+            if low is not None and high is not None and low > high:
+                error(
+                    "invalid_constraint",
+                    f"{label}: the minimum is greater than the maximum.",
+                    component_id=owner.id,
+                )
+
+
 def _validate_state(project: Project, error) -> None:
-    known_types = {d.id for d in project.dataclasses}
+    known_types = _value_type_ids(project)
     for c in project.components:
         declared = {f.name for f in c.state}
         for f in c.state:
             if any(ref not in known_types for ref in dataclass_ids(f.type)):
                 continue  # Reported as unknown_type.
             try:
-                check_literal(f.initial, f.type, project.dataclasses)
+                check_literal(f.initial, f.type, project.value_types())
             except LiteralError as exc:
                 error(
                     "invalid_initial_value",
@@ -330,6 +403,11 @@ def _validate_interfaces(project: Project, error) -> None:
                     problem = f"{required.name} must be public"
                 elif _signature(own) != _signature(required):
                     problem = f"{required.name} must have the signature {shape}"
+                elif extra := [e for e in own.fails if e not in required.fails]:
+                    problem = (
+                        f"{required.name} may fail only with the interface's errors "
+                        f"(not {', '.join(extra)})"
+                    )
                 else:
                     continue
                 error(
@@ -340,12 +418,11 @@ def _validate_interfaces(project: Project, error) -> None:
 
         for f in c.settings:
             if any(
-                ref not in {d.id for d in project.dataclasses}
-                for ref in dataclass_ids(f.type)
+                ref not in _value_type_ids(project) for ref in dataclass_ids(f.type)
             ):
                 continue  # Reported as unknown_type.
             try:
-                check_literal(f.default, f.type, project.dataclasses)
+                check_literal(f.default, f.type, project.value_types())
             except LiteralError as exc:
                 error(
                     "invalid_setting",
@@ -405,7 +482,7 @@ def _validate_composition(project: Project, name: str, report) -> None:
                 )
                 continue
             try:
-                check_literal(value, setting.type, project.dataclasses)
+                check_literal(value, setting.type, project.value_types())
             except LiteralError as exc:
                 error(
                     "invalid_setting",
@@ -499,7 +576,20 @@ def _validate_tests(project: Project, error) -> None:
                     for n, t in params.items()
                     if n in test.arguments
                 ]
-                if method.returns == "Void":
+                failure = (
+                    expected_error(test.expected, method, project.value_types())
+                    if test.expected.strip()
+                    else None
+                )
+                undeclared = _undeclared_error_name(test.expected, method, project)
+                if failure is not None:
+                    pass  # A declared error value (checked by expected_error).
+                elif undeclared:
+                    fail(
+                        f"expected value: {method.name} does not declare "
+                        f"{undeclared} in fails"
+                    )
+                elif method.returns == "Void":
                     if test.expected.strip():
                         fail("a Void method has no expected value")
                 else:
@@ -511,6 +601,21 @@ def _validate_tests(project: Project, error) -> None:
                     fail("only dataclass methods have a receiver")
                 for what, literal, type_ref in values:
                     try:
-                        check_literal(literal, type_ref, project.dataclasses)
+                        check_literal(literal, type_ref, project.value_types())
                     except LiteralError as exc:
                         fail(f"{what}: {exc}")
+
+
+def _undeclared_error_name(text: str, method: Method, project: Project) -> str | None:
+    """`Name` if `text` is a call to an error the method does not declare."""
+    import ast
+
+    try:
+        node = ast.parse(text.strip(), mode="eval").body
+    except SyntaxError:
+        return None
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        names = {e.name: e.id for e in project.errors}
+        if node.func.id in names and names[node.func.id] not in method.fails:
+            return node.func.id
+    return None

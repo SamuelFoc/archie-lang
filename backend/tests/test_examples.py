@@ -83,6 +83,8 @@ def test_llm_example_runs_and_passes_its_tests(
     src = write_build(tmp_path, project, provider)
     for run in expected(example)["runs"]:
         assert docker_runner.run(src, run["arguments"]).value == run["result"]
+    for run in expected(example).get("failures", []):
+        assert docker_runner.run(src, run["arguments"]).failure == run["failure"]
 
     # Declared tests pass too (with the testing composition, as the IDE does).
     store = BuildStore(tmp_path / "builds")

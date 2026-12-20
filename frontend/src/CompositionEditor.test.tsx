@@ -8,7 +8,7 @@ import { startAdding } from "./testUtils";
 import type { Composition, Project } from "./api/types";
 
 const base: Project = {
-  schema_version: 1, name: "P", root_component: "checkout", entry_method: "run", folders: [],
+  schema_version: 1, enums: [], errors: [], name: "P", root_component: "checkout", entry_method: "run", folders: [],
   dataclasses: [],
   interfaces: [{ id: "discount-policy", name: "DiscountPolicy", description: "", folder: "", methods: [] }],
   composition: { instances: [], bindings: [] },

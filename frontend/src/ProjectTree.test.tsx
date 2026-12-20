@@ -6,7 +6,7 @@ import { ProjectTree } from "./ProjectTree";
 import type { Project } from "./api/types";
 
 const project: Project = {
-  schema_version: 1, name: "P", root_component: "app", entry_method: "run",
+  schema_version: 1, enums: [], errors: [], name: "P", root_component: "app", entry_method: "run",
   folders: ["billing"],
   interfaces: [],
   composition: { instances: [], bindings: [] },

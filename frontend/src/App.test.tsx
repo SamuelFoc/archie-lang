@@ -33,7 +33,7 @@ function fakeBackend() {
       const { name } = body as { name: string };
       const id = name.toLowerCase().replace(/\s+/g, "-");
       const project: Project = {
-        schema_version: 1,
+        schema_version: 1, enums: [], errors: [],
         name,
         root_component: "application",
         entry_method: "run",
@@ -114,6 +114,7 @@ describe("Archie IDE", () => {
         visibility: "public",
         uses: [],
         tests: [],
+        fails: [],
       },
     ]);
   });
@@ -233,7 +234,7 @@ describe("Archie IDE", () => {
 
   it("reopens the project named in the URL", async () => {
     backend.projects.set("saved", {
-      schema_version: 1,
+      schema_version: 1, enums: [], errors: [],
       name: "Saved",
       root_component: "application",
       entry_method: "run",
@@ -253,7 +254,7 @@ describe("Archie IDE", () => {
           settings: [],
           state: [],
           methods: [
-            { name: "run", description: "Say hi.", parameters: [], returns: "String", visibility: "public", uses: [], tests: [] },
+            { name: "run", description: "Say hi.", parameters: [], returns: "String", visibility: "public", uses: [], tests: [], fails: [] },
           ],
         },
       ],

@@ -3,7 +3,8 @@
 A type reference is a string:
 
     String | Integer | Float | Boolean | Void     built-in types
-    money                                          a dataclass, by stable ID
+    Decimal | Date | DateTime | Duration           (Layer 12)
+    money                                          a dataclass or enum, by stable ID
     List[T]                                        a list of T
     Map[String, V]                                 string keys to V values
     Optional[T]                                    a T or None (no value)
@@ -16,7 +17,18 @@ normalized to `List[money]`.
 import re
 from dataclasses import dataclass
 
-PRIMITIVES = ("String", "Integer", "Float", "Boolean", "Void")
+PRIMITIVES = (
+    "String",
+    "Integer",
+    "Float",
+    "Boolean",
+    "Void",
+    "Decimal",
+    "Date",
+    "DateTime",
+    "Duration",
+)
+NUMERIC = ("Integer", "Float", "Decimal")
 _DATACLASS_ID = re.compile(r"^[a-z][a-z0-9]*([-_][a-z0-9]+)*$")
 _LIST = re.compile(r"^List\[(.+)\]$")
 _MAP = re.compile(r"^Map\[(.+)\]$")
@@ -99,8 +111,8 @@ def parse(text: str) -> TypeExpr:
     if compact in PRIMITIVES or _DATACLASS_ID.fullmatch(compact):
         return Named(compact)
     raise ValueError(
-        f"Invalid type {text!r}: use String, Integer, Float, Boolean, Void, "
-        "a dataclass ID, List[...], Map[String, ...] or Optional[...]"
+        f"Invalid type {text!r}: use {', '.join(PRIMITIVES)}, "
+        "a dataclass or enum ID, List[...], Map[String, ...] or Optional[...]"
     )
 
 

@@ -4,11 +4,11 @@ import type { Method, Project } from "./api/types";
 import { changedItems, matchScore, problemsByItem, search, usedBy } from "./references";
 
 const method = (name: string, extra: Partial<Method> = {}): Method => ({
-  name, description: "", parameters: [], returns: "String", visibility: "public", uses: [], tests: [], ...extra,
+  name, description: "", parameters: [], returns: "String", visibility: "public", uses: [], tests: [], fails: [], ...extra,
 });
 
 const project: Project = {
-  schema_version: 1, name: "Shop", root_component: "app", entry_method: "run",
+  schema_version: 1, enums: [], errors: [], name: "Shop", root_component: "app", entry_method: "run",
   folders: [],
   interfaces: [{ id: "pricing", name: "Pricing", description: "", folder: "", methods: [method("price")] }],
   composition: { instances: [], bindings: [{ type: "pricing", target: "flat-pricing", targets: null }] },
@@ -31,7 +31,7 @@ const project: Project = {
     },
   ],
   dataclasses: [
-    { id: "money", name: "Money", description: "", folder: "", fields: [{ name: "cents", type: "Integer", description: "" }], factories: [], methods: [] },
+    { id: "money", name: "Money", description: "", folder: "", fields: [{ name: "cents", type: "Integer", description: "" , min: "", max: "" }], factories: [], methods: [] },
   ],
 };
 

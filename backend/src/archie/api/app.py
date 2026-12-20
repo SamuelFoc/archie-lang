@@ -184,7 +184,7 @@ def create_app(
             image=settings.runtime_image, timeout_seconds=settings.run_timeout
         )
 
-    app = FastAPI(title="Archie", version="0.1.0")
+    app = FastAPI(title="Archie", version="0.1.1")
 
     @app.exception_handler(BuildInProgressError)
     def build_in_progress(request, exc: BuildInProgressError) -> JSONResponse:

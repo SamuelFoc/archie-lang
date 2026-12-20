@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import type { Dataclass, SettingField, StateField } from "./api/types";
+import type { Named, SettingField, StateField } from "./api/types";
 import { draftBlur } from "./AddLine";
 import { SuggestInput } from "./ComponentPicker";
 import { DraftInput, focusLater } from "./Methods";
@@ -14,7 +14,7 @@ interface AddingProps {
 
 interface StateProps extends AddingProps {
   state: StateField[];
-  dataclasses: Dataclass[];
+  dataclasses: Named[];
   onChange: (state: StateField[]) => void;
 }
 
@@ -37,7 +37,7 @@ export function State({ state, dataclasses, onChange, ...adding }: StateProps) {
 
 interface SettingsProps extends AddingProps {
   settings: SettingField[];
-  dataclasses: Dataclass[];
+  dataclasses: Named[];
   onChange: (settings: SettingField[]) => void;
 }
 
@@ -69,7 +69,7 @@ interface ValueDeclarationsProps extends AddingProps {
   keyword: "state" | "setting";
   title: string;
   fields: Declared[];
-  dataclasses: Dataclass[];
+  dataclasses: Named[];
   newValue: { type: string; value: string };
   onChange: (fields: Declared[]) => void;
 }

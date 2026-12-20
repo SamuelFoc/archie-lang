@@ -37,7 +37,7 @@ export async function addParameter(page: Page, name: string, type = "String") {
 /** Create a component, dataclass or folder via the tree header (VS Code style). */
 export async function createInTree(
   page: Page,
-  kind: "component" | "dataclass" | "interface" | "folder",
+  kind: "component" | "dataclass" | "interface" | "enum" | "error" | "folder",
   name: string,
 ) {
   await page.getByRole("button", { name: `New ${kind}` }).click();

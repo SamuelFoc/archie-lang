@@ -1,0 +1,31 @@
+{
+  "id": "order",
+  "name": "Order",
+  "description": "A customer order.",
+  "folder": "",
+  "fields": [
+    {
+      "name": "lines",
+      "type": "List[order-line]",
+      "description": "The ordered products.",
+      "min": "",
+      "max": ""
+    },
+    {
+      "name": "status",
+      "type": "order-status",
+      "description": "Where the order is.",
+      "min": "",
+      "max": ""
+    },
+    {
+      "name": "placedAt",
+      "type": "DateTime",
+      "description": "When it was placed (UTC).",
+      "min": "",
+      "max": ""
+    }
+  ],
+  "factories": [],
+  "methods": []
+}

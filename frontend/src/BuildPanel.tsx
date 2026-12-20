@@ -24,7 +24,19 @@ export type BuildStatus =
 /** Form value of an argument; null is None (JSON null) for Optional types. */
 type InputValue = string | boolean | null;
 
-const SCALARS = ["String", "Integer", "Float", "Boolean"];
+const SCALARS = ["String", "Integer", "Float", "Boolean", "Decimal", "Date", "DateTime", "Duration"];
+
+/** Placeholders of the text-edited built-ins (JSON strings). */
+const PLACEHOLDER: Record<string, string> = {
+  Decimal: "12.50",
+  Date: "2026-12-20",
+  DateTime: "2026-12-20T14:30:00Z",
+  Duration: "PT1H30M",
+};
+
+/** The enum shape of an enum (or Optional enum) parameter. */
+const enumOf = (type: string, shapes: DataclassShape[]) =>
+  shapes.find((s) => s.id === (optionalItem(type) ?? type) && s.values.length > 0);
 
 /** T of Optional[T], or undefined. */
 const optionalItem = (type: string) => /^Optional\[(.+)\]$/.exec(type)?.[1];
@@ -36,7 +48,8 @@ const formType = (type: string) => {
 };
 
 /** Dataclass, List, Map and Optional[structured] parameters are edited as JSON. */
-const isStructured = (type: string) => !SCALARS.includes(formType(type));
+const isStructured = (type: string, shapes: DataclassShape[] = []) =>
+  !enumOf(type, shapes) && !SCALARS.includes(formType(type));
 
 /** An example JSON value of a type, used to pre-fill structured inputs.
  * Optional values inside the template are null. */
@@ -49,7 +62,9 @@ function template(type: string, shapes: DataclassShape[], depth = 0): unknown {
   if (type === "Float") return 0.0;
   if (type === "Boolean") return false;
   if (type === "String") return "";
+  if (type in PLACEHOLDER) return PLACEHOLDER[type];
   const shape = shapes.find((d) => d.id === type);
+  if (shape?.values.length) return shape.values[0];
   if (!shape || depth > 4) return {};
   return Object.fromEntries(shape.fields.map((f) => [f.name, template(f.type, shapes, depth + 1)]));
 }
@@ -58,11 +73,13 @@ function initialInputs(parameters: Parameter[], shapes: DataclassShape[]): Recor
   return Object.fromEntries(
     parameters.map((p) => [
       p.name,
-      optionalItem(p.type) && !isStructured(p.type)
+      optionalItem(p.type) && !isStructured(p.type, shapes)
         ? null
         : p.type === "Boolean"
         ? false
-        : isStructured(p.type)
+        : enumOf(p.type, shapes)
+        ? (enumOf(p.type, shapes)?.values[0] ?? "")
+        : isStructured(p.type, shapes)
           ? JSON.stringify(template(p.type, shapes), null, 2)
           : "",
     ]),
@@ -77,9 +94,9 @@ const inputValue = (inputs: Record<string, InputValue>, name: string): InputValu
   return value === undefined ? "" : value;
 };
 
-function toArgument(parameter: Parameter, value: InputValue): unknown {
+function toArgument(parameter: Parameter, value: InputValue, shapes: DataclassShape[]): unknown {
   if (value === null || typeof value === "boolean") return value;
-  if (isStructured(parameter.type)) {
+  if (isStructured(parameter.type, shapes)) {
     try {
       return JSON.parse(value) as unknown;
     } catch {
@@ -407,7 +424,7 @@ export function BuildPanel({
   const run = () =>
     onRun(
       Object.fromEntries(
-        parameters.map((p) => [p.name, toArgument(p, inputValue(inputs, p.name))]),
+        parameters.map((p) => [p.name, toArgument(p, inputValue(inputs, p.name), manifest?.dataclasses ?? [])]),
       ),
     );
 
@@ -526,7 +543,7 @@ export function BuildPanel({
                 <span>
                   {p.name}: {show(p.type)}
                 </span>
-                {isStructured(p.type) ? (
+                {isStructured(p.type, manifest?.dataclasses ?? []) ? (
                   <textarea
                     aria-label={`Argument ${p.name}`}
                     className="json-input"
@@ -537,7 +554,20 @@ export function BuildPanel({
                   />
                 ) : (
                   <span className="scalar-input">
-                    {formType(p.type) === "Boolean" ? (
+                    {enumOf(p.type, manifest?.dataclasses ?? []) ? (
+                      <select
+                        aria-label={`Argument ${p.name}`}
+                        value={typeof inputs[p.name] === "string" ? String(inputs[p.name]) : ""}
+                        disabled={inputs[p.name] === null}
+                        onChange={(e) => setInputs({ ...inputs, [p.name]: e.target.value })}
+                      >
+                        {enumOf(p.type, manifest?.dataclasses ?? [])?.values.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    ) : formType(p.type) === "Boolean" ? (
                       <input
                         type="checkbox"
                         aria-label={`Argument ${p.name}`}
@@ -548,7 +578,8 @@ export function BuildPanel({
                       <input
                         aria-label={`Argument ${p.name}`}
                         inputMode={formType(p.type) === "String" ? "text" : "decimal"}
-                        placeholder={inputs[p.name] === null ? "None" : undefined}
+                        placeholder={inputs[p.name] === null ? "None" : PLACEHOLDER[formType(p.type)]}
+                        title={formType(p.type) === "DateTime" ? "UTC, e.g. 2026-12-20T14:30:00Z" : undefined}
                         value={typeof inputs[p.name] === "string" ? String(inputs[p.name]) : ""}
                         onChange={(e) => setInputs({ ...inputs, [p.name]: e.target.value })}
                       />
@@ -566,7 +597,7 @@ export function BuildPanel({
                                 ? null
                                 : formType(p.type) === "Boolean"
                                   ? false
-                                  : "",
+                                  : (enumOf(p.type, manifest?.dataclasses ?? [])?.values[0] ?? ""),
                             })
                           }
                         />
@@ -624,7 +655,12 @@ function TestReportView({
               {r.owner}.{r.method}
             </button>
             <span>"{r.name}"</span>
-            {r.status === "failed" ? (
+            {r.status === "failed" && (r.failure || r.expected_failure) ? (
+              <span className="result-error">
+                expected {r.expected_failure ?? JSON.stringify(r.expected)}, got{" "}
+                {r.failure ? `error ${r.failure}` : JSON.stringify(r.actual)}
+              </span>
+            ) : r.status === "failed" ? (
               <span className="result-error">
                 expected {JSON.stringify(r.expected)}, got {JSON.stringify(r.actual)}
               </span>
@@ -651,6 +687,11 @@ function RunResultView({ result }: { result: RunResult }) {
               ? result.value
               : JSON.stringify(result.value, null, 2)}
           </pre>
+        </>
+      ) : result.status === "failed" ? (
+        <>
+          <span className="result-failed">Failed with a declared error</span>
+          <pre className="code">{result.error}</pre>
         </>
       ) : (
         <>

@@ -1,8 +1,20 @@
-# Archie architecture, trust boundaries and limitations (v0.1.0)
+# Archie architecture, trust boundaries and limitations (v0.1.1)
 
 This document describes how Archie turns a project into a running program,
 what each part trusts, and what Archie does **not** enforce. Read it before
 relying on Archie for anything sensitive.
+
+## Declared errors (v0.1.1)
+
+Failure is part of a method's contract (`fails`). Enforcement is layered:
+the static check rejects a body that raises an Archie error its method does
+not declare; at run time every generated method is wrapped (when the
+project declares errors) so that a declared error or `InvalidValue`
+passes through, and any other Archie error becomes `UndeclaredError` — an
+internal error, never a declared failure. Dataclass bounds are checked in
+`__post_init__`. The entry point and the test runner report a declared
+failure as `{"error", "fields"}`; everything else stays an error with a
+traceback. Plain Python exceptions are always internal errors.
 
 ## Pipeline
 

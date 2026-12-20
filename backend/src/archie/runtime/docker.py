@@ -27,9 +27,11 @@ MAX_OUTPUT = 64 * 1024
 class RunResult(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
-    status: Literal["success", "error", "timeout", "unavailable"]
+    # "failed": the method failed with a declared error (`failure`).
+    status: Literal["success", "failed", "error", "timeout", "unavailable"]
     value: Any = None
     error: str | None = None
+    failure: Any = None
     stdout: str = ""
     stderr: str = ""
     exit_code: int | None = None
@@ -176,6 +178,14 @@ def parse_output(
         return RunResult(
             status="success",
             value=envelope.get("value"),
+            stdout=program_stdout,
+            **common,
+        )
+    if isinstance(envelope.get("failure"), dict):
+        return RunResult(
+            status="failed",
+            error=envelope.get("error"),
+            failure=envelope["failure"],
             stdout=program_stdout,
             **common,
         )

@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "name": "Order Calculator",
+  "root_component": "application",
+  "entry_method": "run",
+  "folders": []
+}

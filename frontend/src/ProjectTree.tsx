@@ -5,7 +5,7 @@ import { addFolder, allFolders, moveItem, removeFolder, renameFolder } from "./f
 
 const DRAG_TYPE = "application/x-archie-item";
 
-type Kind = "component" | "dataclass" | "interface";
+type Kind = "component" | "dataclass" | "interface" | "enum" | "error";
 
 interface Item {
   id: string;
@@ -27,11 +27,13 @@ export function compositionOf(id: string | null): string | null {
   return id?.startsWith(`${COMPOSITION_ID}:`) ? id.slice(COMPOSITION_ID.length + 1) : null;
 }
 
-const MARK: Record<Kind, string> = { component: "C", dataclass: "D", interface: "I" };
+const MARK: Record<Kind, string> = { component: "C", dataclass: "D", interface: "I", enum: "E", error: "!" };
 const TITLE: Record<Kind, string> = {
   component: "Component",
   dataclass: "Dataclass",
   interface: "Interface",
+  enum: "Enum",
+  error: "Error",
 };
 
 interface ProjectTreeProps {
@@ -44,6 +46,8 @@ interface ProjectTreeProps {
   onCreateDataclass: (name: string, folder: string) => void;
   onCreateInterface?: (name: string, folder: string) => void;
   onCreateComposition?: (name: string) => void;
+  onCreateEnum?: (name: string, folder: string) => void;
+  onCreateError?: (name: string, folder: string) => void;
   /** Worst diagnostic severity per item (last validation or build). */
   problems?: Map<string, "error" | "warning">;
   /** Items with unsaved changes. */
@@ -89,6 +93,8 @@ const CREATE = {
   component: { label: "Add component", placeholder: "NewComponent" },
   dataclass: { label: "Add dataclass", placeholder: "NewDataclass" },
   interface: { label: "Add interface", placeholder: "NewInterface" },
+  enum: { label: "Add enum", placeholder: "NewEnum" },
+  error: { label: "Add error", placeholder: "NewError" },
   composition: { label: "Add composition", placeholder: "testing" },
   folder: { label: "Add folder", placeholder: "folder or a/b" },
 } as const;
@@ -104,6 +110,8 @@ export function ProjectTree({
   onCreateDataclass,
   onCreateInterface,
   onCreateComposition,
+  onCreateEnum,
+  onCreateError,
   problems = new Map(),
   changed = new Set(),
 }: ProjectTreeProps) {
@@ -118,8 +126,10 @@ export function ProjectTree({
     ...project.components.map((c) => ({ id: c.id, name: c.name, kind: "component" as const, folder: c.folder })),
     ...project.dataclasses.map((d) => ({ id: d.id, name: d.name, kind: "dataclass" as const, folder: d.folder })),
     ...project.interfaces.map((i) => ({ id: i.id, name: i.name, kind: "interface" as const, folder: i.folder })),
+    ...project.enums.map((e) => ({ id: e.id, name: e.name, kind: "enum" as const, folder: e.folder })),
+    ...project.errors.map((e) => ({ id: e.id, name: e.name, kind: "error" as const, folder: e.folder })),
   ];
-  const kindOrder: Record<Kind, number> = { interface: 0, component: 1, dataclass: 2 };
+  const kindOrder: Record<Kind, number> = { interface: 0, component: 1, dataclass: 2, enum: 3, error: 4 };
 
   const dropProps = (folder: string) => ({
     onDragOver: (e: React.DragEvent) => {
@@ -198,6 +208,8 @@ export function ProjectTree({
                 if (creating === "component") onCreateComponent(name, parent);
                 else if (creating === "dataclass") onCreateDataclass(name, parent);
                 else if (creating === "interface") onCreateInterface?.(name, parent);
+                else if (creating === "enum") onCreateEnum?.(name, parent);
+                else if (creating === "error") onCreateError?.(name, parent);
                 else onChange(addFolder(project, parent ? `${parent}/${name}` : name));
               }}
             />
@@ -266,6 +278,28 @@ export function ProjectTree({
             onClick={() => startCreate("interface")}
           >
             <span className="kind interface">I</span>+
+          </button>
+        )}
+        {onCreateEnum && (
+          <button
+            type="button"
+            className="icon tree-action"
+            aria-label="New enum"
+            title={`New enum${activeFolder ? ` in ${activeFolder}` : ""}`}
+            onClick={() => startCreate("enum")}
+          >
+            <span className="kind enum">E</span>+
+          </button>
+        )}
+        {onCreateError && (
+          <button
+            type="button"
+            className="icon tree-action"
+            aria-label="New error"
+            title={`New error${activeFolder ? ` in ${activeFolder}` : ""}`}
+            onClick={() => startCreate("error")}
+          >
+            <span className="kind error">!</span>+
           </button>
         )}
         {onCreateComposition && (

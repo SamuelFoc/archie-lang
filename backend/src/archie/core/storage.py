@@ -4,6 +4,8 @@ from pathlib import Path
 from archie.core.models import Component
 from archie.core.models import Composition
 from archie.core.models import Dataclass
+from archie.core.models import EnumType
+from archie.core.models import ErrorType
 from archie.core.models import Interface
 from archie.core.models import Project
 from archie.core.models import ProjectManifest
@@ -12,6 +14,8 @@ MANIFEST_FILE = "archie.json"
 COMPONENTS_DIR = "components"
 DATACLASSES_DIR = "dataclasses"
 INTERFACES_DIR = "interfaces"
+ENUMS_DIR = "enums"
+ERRORS_DIR = "errors"
 COMPOSITION_FILE = "composition.json"
 COMPOSITIONS_DIR = "compositions"
 
@@ -30,7 +34,7 @@ def source_hash(project: Project) -> str:
 
     data = project.model_dump(mode="json")
     data.pop("folders", None)
-    for kind in ("components", "dataclasses", "interfaces"):
+    for kind in ("components", "dataclasses", "interfaces", "enums", "errors"):
         for item in data.get(kind, []):
             item.pop("folder", None)
     blob = json.dumps(data, sort_keys=True, ensure_ascii=False)
@@ -65,6 +69,14 @@ class ProjectStorage:
             Interface.model_validate_json(file.read_text(encoding="utf-8"))
             for file in sorted((path / INTERFACES_DIR).glob("*.json"))
         ]
+        enums = [
+            EnumType.model_validate_json(file.read_text(encoding="utf-8"))
+            for file in sorted((path / ENUMS_DIR).glob("*.json"))
+        ]
+        errors = [
+            ErrorType.model_validate_json(file.read_text(encoding="utf-8"))
+            for file in sorted((path / ERRORS_DIR).glob("*.json"))
+        ]
         composition_file = path / COMPOSITION_FILE
         composition = (
             Composition.model_validate_json(
@@ -84,6 +96,8 @@ class ProjectStorage:
             components=components,
             dataclasses=dataclasses,
             interfaces=interfaces,
+            enums=enums,
+            errors=errors,
             composition=composition,
             compositions=compositions,
         )
@@ -93,6 +107,8 @@ class ProjectStorage:
             [c.id for c in project.components]
             + [d.id for d in project.dataclasses]
             + [i.id for i in project.interfaces]
+            + [e.id for e in project.enums]
+            + [e.id for e in project.errors]
             + [i.id for i in project.composition.instances]
         )
 
@@ -105,6 +121,8 @@ class ProjectStorage:
                     "components",
                     "dataclasses",
                     "interfaces",
+                    "enums",
+                    "errors",
                     "composition",
                     "compositions",
                 }
@@ -120,6 +138,8 @@ class ProjectStorage:
         for directory, items in [
             (path / DATACLASSES_DIR, project.dataclasses),
             (path / INTERFACES_DIR, project.interfaces),
+            (path / ENUMS_DIR, project.enums),
+            (path / ERRORS_DIR, project.errors),
         ]:
             if items or directory.is_dir():
                 directory.mkdir(exist_ok=True)

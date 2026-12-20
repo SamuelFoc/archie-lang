@@ -1,0 +1,15 @@
+{
+  "id": "invalid-order",
+  "name": "InvalidOrder",
+  "description": "The order cannot be invoiced.",
+  "folder": "",
+  "fields": [
+    {
+      "name": "reason",
+      "type": "String",
+      "description": "Why: \"empty\" or \"shipped\".",
+      "min": "",
+      "max": ""
+    }
+  ]
+}

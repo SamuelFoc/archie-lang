@@ -1,6 +1,6 @@
 [project]
 name = "archie"
-version = "0.1.0"
+version = "0.1.1"
 description = "An architecture-first programming language with LLM-generated implementations."
 readme = "README.md"
 authors = [

@@ -8,6 +8,8 @@ const KIND_LABEL: Record<SearchItem["kind"], string> = {
   component: "component",
   dataclass: "dataclass",
   interface: "interface",
+  enum: "enum",
+  error: "error",
   composition: "composition",
   method: "method",
 };

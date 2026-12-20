@@ -1,0 +1,31 @@
+{
+  "id": "order-line",
+  "name": "OrderLine",
+  "description": "One product on an order.",
+  "folder": "",
+  "fields": [
+    {
+      "name": "product",
+      "type": "String",
+      "description": "Product name.",
+      "min": "",
+      "max": ""
+    },
+    {
+      "name": "quantity",
+      "type": "Integer",
+      "description": "How many.",
+      "min": "1",
+      "max": ""
+    },
+    {
+      "name": "unitPrice",
+      "type": "Decimal",
+      "description": "Price of one item.",
+      "min": "0",
+      "max": ""
+    }
+  ],
+  "factories": [],
+  "methods": []
+}

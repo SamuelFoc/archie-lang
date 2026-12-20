@@ -38,7 +38,7 @@ const counter: Component = {
   state: [],
   methods: [
     { name: "increment", description: "Add one.", parameters: [], returns: "Void",
-      visibility: "public", uses: [], tests: [] },
+      visibility: "public", uses: [], tests: [], fails: [] },
   ],
 };
 

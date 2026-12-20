@@ -1,0 +1,55 @@
+{
+  "id": "application",
+  "name": "Application",
+  "description": "Entry point: invoice an order.",
+  "folder": "",
+  "implements": [],
+  "dependencies": [
+    {
+      "name": "calculator",
+      "target": "invoice-calculator"
+    },
+    {
+      "name": "formatter",
+      "target": "invoice-formatter"
+    }
+  ],
+  "settings": [],
+  "state": [],
+  "methods": [
+    {
+      "name": "run",
+      "description": "Compute the order's invoice with calculator.invoice and return it formatted with formatter.format.",
+      "parameters": [
+        {
+          "name": "order",
+          "type": "order"
+        }
+      ],
+      "returns": "String",
+      "visibility": "public",
+      "uses": [],
+      "tests": [
+        {
+          "name": "invoice text",
+          "arguments": {
+            "order": "Order(lines=[OrderLine(product=\"pen\", quantity=2, unitPrice=1.25), OrderLine(product=\"pad\", quantity=1, unitPrice=2.50)], status=OrderStatus.paid, placedAt=\"2026-12-20T23:30:00Z\")"
+          },
+          "expected": "\"Subtotal: 5.00\\nVAT: 1.00\\nTotal: 6.00\\nDue: 2027-01-03\"",
+          "receiver": ""
+        },
+        {
+          "name": "empty",
+          "arguments": {
+            "order": "Order(lines=[], status=OrderStatus.open, placedAt=\"2026-12-20T10:00:00Z\")"
+          },
+          "expected": "InvalidOrder(reason=\"empty\")",
+          "receiver": ""
+        }
+      ],
+      "fails": [
+        "invalid-order"
+      ]
+    }
+  ]
+}

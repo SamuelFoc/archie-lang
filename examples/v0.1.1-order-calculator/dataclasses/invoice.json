@@ -1,0 +1,38 @@
+{
+  "id": "invoice",
+  "name": "Invoice",
+  "description": "The amounts due for an order.",
+  "folder": "",
+  "fields": [
+    {
+      "name": "subtotal",
+      "type": "Decimal",
+      "description": "Sum of the lines, before VAT.",
+      "min": "",
+      "max": ""
+    },
+    {
+      "name": "vat",
+      "type": "Decimal",
+      "description": "VAT on the subtotal.",
+      "min": "",
+      "max": ""
+    },
+    {
+      "name": "total",
+      "type": "Decimal",
+      "description": "subtotal + vat.",
+      "min": "",
+      "max": ""
+    },
+    {
+      "name": "dueDate",
+      "type": "Date",
+      "description": "When payment is due.",
+      "min": "",
+      "max": ""
+    }
+  ],
+  "factories": [],
+  "methods": []
+}

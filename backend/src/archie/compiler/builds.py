@@ -93,6 +93,8 @@ class DataclassShape(BaseModel):
     id: str
     name: str
     fields: list[DataclassField]
+    # Enums: the value names (no fields). Dataclasses: empty.
+    values: list[str] = []
 
 
 BuildManifest.model_rebuild()

@@ -7,7 +7,11 @@
           "Integer",
           "Float",
           "Boolean",
-          "Void"
+          "Void",
+          "Decimal",
+          "Date",
+          "DateTime",
+          "Duration"
         ],
         "title": "ArchieType",
         "type": "string"
@@ -726,6 +730,16 @@
             "title": "Description",
             "type": "string"
           },
+          "max": {
+            "default": "",
+            "title": "Max",
+            "type": "string"
+          },
+          "min": {
+            "default": "",
+            "title": "Min",
+            "type": "string"
+          },
           "name": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
@@ -751,6 +765,16 @@
             "title": "Description",
             "type": "string"
           },
+          "max": {
+            "default": "",
+            "title": "Max",
+            "type": "string"
+          },
+          "min": {
+            "default": "",
+            "title": "Min",
+            "type": "string"
+          },
           "name": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
@@ -764,7 +788,9 @@
         "required": [
           "name",
           "type",
-          "description"
+          "description",
+          "min",
+          "max"
         ],
         "title": "DataclassField",
         "type": "object"
@@ -785,12 +811,21 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "values": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "array"
           }
         },
         "required": [
           "id",
           "name",
-          "fields"
+          "fields",
+          "values"
         ],
         "title": "DataclassShape",
         "type": "object"
@@ -867,6 +902,217 @@
           "method"
         ],
         "title": "Diagnostic",
+        "type": "object"
+      },
+      "EnumType-Input": {
+        "additionalProperties": false,
+        "description": "A closed set of named values: `enum OrderStatus  new | paid | shipped`.",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "folder": {
+            "default": "",
+            "maxLength": 200,
+            "pattern": "^([A-Za-z0-9_ -]+(/[A-Za-z0-9_ -]+)*)?$",
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/EnumValue-Input"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "EnumType",
+        "type": "object"
+      },
+      "EnumType-Output": {
+        "additionalProperties": false,
+        "description": "A closed set of named values: `enum OrderStatus  new | paid | shipped`.",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "folder": {
+            "default": "",
+            "maxLength": 200,
+            "pattern": "^([A-Za-z0-9_ -]+(/[A-Za-z0-9_ -]+)*)?$",
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/EnumValue-Output"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "folder",
+          "values"
+        ],
+        "title": "EnumType",
+        "type": "object"
+      },
+      "EnumValue-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "EnumValue",
+        "type": "object"
+      },
+      "EnumValue-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[a-z][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "title": "EnumValue",
+        "type": "object"
+      },
+      "ErrorType-Input": {
+        "additionalProperties": false,
+        "description": "A declared error: part of the public contract of the methods that\ndeclare it in `fails`. Fields describe the failure (like a dataclass).",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DataclassField-Input"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "folder": {
+            "default": "",
+            "maxLength": 200,
+            "pattern": "^([A-Za-z0-9_ -]+(/[A-Za-z0-9_ -]+)*)?$",
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ErrorType",
+        "type": "object"
+      },
+      "ErrorType-Output": {
+        "additionalProperties": false,
+        "description": "A declared error: part of the public contract of the methods that\ndeclare it in `fails`. Fields describe the failure (like a dataclass).",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DataclassField-Output"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "folder": {
+            "default": "",
+            "maxLength": 200,
+            "pattern": "^([A-Za-z0-9_ -]+(/[A-Za-z0-9_ -]+)*)?$",
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "folder",
+          "fields"
+        ],
+        "title": "ErrorType",
         "type": "object"
       },
       "GraphComponentOut": {
@@ -1287,6 +1533,14 @@
             "title": "Description",
             "type": "string"
           },
+          "fails": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+              "type": "string"
+            },
+            "title": "Fails",
+            "type": "array"
+          },
           "name": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
@@ -1337,6 +1591,14 @@
             "title": "Description",
             "type": "string"
           },
+          "fails": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$",
+              "type": "string"
+            },
+            "title": "Fails",
+            "type": "array"
+          },
           "name": {
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
             "title": "Name",
@@ -1379,7 +1641,8 @@
           "returns",
           "visibility",
           "uses",
-          "tests"
+          "tests",
+          "fails"
         ],
         "title": "Method",
         "type": "object"
@@ -1510,6 +1773,20 @@
             "title": "Entry Method",
             "type": "string"
           },
+          "enums": {
+            "items": {
+              "$ref": "#/components/schemas/EnumType-Input"
+            },
+            "title": "Enums",
+            "type": "array"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorType-Input"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
           "folders": {
             "items": {
               "maxLength": 200,
@@ -1586,6 +1863,20 @@
             "title": "Entry Method",
             "type": "string"
           },
+          "enums": {
+            "items": {
+              "$ref": "#/components/schemas/EnumType-Output"
+            },
+            "title": "Enums",
+            "type": "array"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorType-Output"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
           "folders": {
             "items": {
               "maxLength": 200,
@@ -1626,6 +1917,8 @@
           "components",
           "dataclasses",
           "interfaces",
+          "enums",
+          "errors",
           "composition",
           "compositions"
         ],
@@ -1784,9 +2077,13 @@
             ],
             "title": "Exit Code"
           },
+          "failure": {
+            "title": "Failure"
+          },
           "status": {
             "enum": [
               "success",
+              "failed",
               "error",
               "timeout",
               "unavailable"
@@ -1812,6 +2109,7 @@
           "status",
           "value",
           "error",
+          "failure",
           "stdout",
           "stderr",
           "exit_code",
@@ -2080,6 +2378,28 @@
           "expected": {
             "title": "Expected"
           },
+          "expected_failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Failure"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
           "method": {
             "title": "Method",
             "type": "string"
@@ -2116,6 +2436,8 @@
           "expected",
           "actual",
           "error",
+          "failure",
+          "expected_failure",
           "duration_ms"
         ],
         "title": "TestResult",
@@ -2238,7 +2560,7 @@
   },
   "info": {
     "title": "Archie",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "openapi": "3.1.0",
   "paths": {

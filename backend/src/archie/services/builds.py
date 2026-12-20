@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from archie.compiler import python_target
@@ -24,6 +25,12 @@ from archie.core.types import display
 from archie.core.types import format_type
 from archie.core.types import parse
 from archie.core.validation import validate_project
+from archie.core.values import format_datetime
+from archie.core.values import format_duration
+from archie.core.values import parse_date
+from archie.core.values import parse_datetime
+from archie.core.values import parse_decimal
+from archie.core.values import parse_duration
 from archie.llm.prompt import PROMPT_VERSION
 from archie.runtime.docker import DockerRunner
 from archie.runtime.docker import RunResult
@@ -129,6 +136,12 @@ def build(
         dataclasses=[
             DataclassShape(id=d.id, name=d.name, fields=d.fields)
             for d in project.dataclasses
+        ]
+        + [
+            DataclassShape(
+                id=e.id, name=e.name, fields=[], values=[v.name for v in e.values]
+            )
+            for e in project.enums
         ],
     )
     return BuildOutcome(diagnostics=diagnostics, build=created)
@@ -162,9 +175,18 @@ def _convert(value: Any, type_ref: str, shapes: dict[str, DataclassShape]) -> An
         return {k: _convert(v, item, shapes) for k, v in value.items()}
     if not expr.primitive:
         shape = shapes[expr.name]
+        if getattr(shape, "values", None):  # An enum: one of its value names.
+            if not isinstance(value, str) or value not in shape.values:
+                raise TypeError
+            return value
         if not isinstance(value, dict) or set(value) != {f.name for f in shape.fields}:
             raise TypeError
-        return {f.name: _convert(value[f.name], f.type, shapes) for f in shape.fields}
+        converted = {
+            f.name: _convert(value[f.name], f.type, shapes) for f in shape.fields
+        }
+        for f in shape.fields:
+            _check_bounds(converted[f.name], f, shape.name)
+        return converted
     if expr.name == "String" and isinstance(value, str):
         return value
     if expr.name == "Boolean" and isinstance(value, bool):
@@ -176,7 +198,43 @@ def _convert(value: Any, type_ref: str, shapes: dict[str, DataclassShape]) -> An
     if expr.name == "Float" and isinstance(value, int | float):
         if math.isfinite(value):
             return float(value)
+    if expr.name == "Decimal" and isinstance(value, str | int):
+        try:
+            return str(parse_decimal(str(value)))
+        except ValueError:
+            raise TypeError from None
+    if isinstance(value, str):
+        try:
+            if expr.name == "Date":
+                return parse_date(value).isoformat()
+            if expr.name == "DateTime":
+                return format_datetime(parse_datetime(value))
+            if expr.name == "Duration":
+                return format_duration(parse_duration(value))
+        except ValueError:
+            raise TypeError from None
     raise TypeError
+
+
+class _BoundError(TypeError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+def _check_bounds(value: Any, field, owner: str) -> None:
+    """A dataclass field's min/max (numeric fields; None passes)."""
+    if value is None or not (field.min or field.max):
+        return
+    from archie.core.literals import bound_type_of
+    from archie.core.literals import decimal_bound
+
+    kind = bound_type_of(field.type)
+    number = Decimal(str(value))
+    if field.min and number < decimal_bound(field.min, kind):
+        raise _BoundError(f"{owner}.{field.name} must be ≥ {field.min}")
+    if field.max and number > decimal_bound(field.max, kind):
+        raise _BoundError(f"{owner}.{field.name} must be ≤ {field.max}")
 
 
 def check_arguments(
@@ -197,6 +255,8 @@ def check_arguments(
             continue
         try:
             checked[p.name] = _convert(arguments[p.name], p.type, shapes)
+        except _BoundError as exc:
+            problems.append(f"Argument {p.name!r}: {exc.message}.")
         except TypeError:
             problems.append(f"Argument {p.name!r} must be a {display(p.type, names)}.")
     if problems:

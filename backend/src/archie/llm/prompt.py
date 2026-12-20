@@ -9,13 +9,17 @@ from archie.core.models import Dataclass
 from archie.core.models import Method
 from archie.core.types import display
 
-PROMPT_VERSION = "8"
+PROMPT_VERSION = "9"
 
 PYTHON_TYPES = {
     "String": "str",
     "Integer": "int",
     "Float": "float",
     "Boolean": "bool",
+    "Decimal": "decimal.Decimal",
+    "Date": "datetime.date",
+    "DateTime": "datetime.datetime (timezone-aware, UTC)",
+    "Duration": "datetime.timedelta",
     "Void": "None",
 }
 
@@ -50,6 +54,17 @@ Rules:
 - Optional[T] (Python `T | None`) means the value may be missing: return
   None for "no value" only when the specification allows it, and check
   Optional parameters and fields for None before using them.
+- Errors: a method may fail only with the errors it declares in `fails`
+  (and InvalidValue, raised automatically when a value violates a declared
+  constraint). Raise them as `raise Name(field=...)`; they are available by
+  name. Calls to dependencies may fail with their declared errors: let them
+  propagate if this method also declares them, otherwise handle them. Never
+  raise an Archie error the method does not declare.
+- Enums are Python enum.Enum classes available by name: use members such
+  as `OrderStatus.paid`; compare members, not strings.
+- Decimal values are decimal.Decimal: never mix them with float. DateTime
+  values are timezone-aware UTC datetimes: create them with
+  tzinfo=datetime.timezone.utc. Import decimal and datetime when used.
 - Follow the behavior specification precisely, including edge cases it
   mentions. Do not invent behavior that contradicts it.
 - Examples (tests) listed for the method must pass. Implement the general
@@ -89,7 +104,12 @@ def _contract(
         if method.uses
         else ""
     )
-    lines = [f"{indent}- {prefix}{_signature(method, names)}{private}{uses}"]
+    fails = (
+        " fails " + ", ".join(names.get(e, e) for e in method.fails)
+        if method.fails
+        else ""
+    )
+    lines = [f"{indent}- {prefix}{_signature(method, names)}{private}{uses}{fails}"]
     description = " ".join(method.description.split())
     if description:
         lines.append(f"{indent}  Behavior: {description}")
@@ -210,6 +230,26 @@ def build_input(request: ImplementationRequest) -> str:
                 _dataclass_context(d, names, d.id == owner.id)
                 for d in request.dataclasses
             )
+        )
+    if request.enums:
+        sections.append(
+            "Enums (enum.Enum; available by name):\n"
+            + "\n".join(
+                f"  {e.name}: {', '.join(v.name for v in e.values)}"
+                + (f"  ({' '.join(e.description.split())})" if e.description else "")
+                for e in request.enums
+            )
+        )
+    if request.errors:
+        sections.append(
+            "Errors (exceptions; available by name; raise with Name(field=...)):\n"
+            + "\n".join(
+                f"  {e.name}("
+                + ", ".join(f"{f.name}: {display(f.type, names)}" for f in e.fields)
+                + f")  ({' '.join(e.description.split())})"
+                for e in request.errors
+            )
+            + "\n  InvalidValue(message: String)  (a constraint was violated)"
         )
     if request.owner_is_dataclass:
         pass  # Dataclasses have no dependencies.

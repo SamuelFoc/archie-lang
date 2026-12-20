@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import type { Dataclass, Method, Parameter, StateUse } from "./api/types";
+import type { Method, Named, Parameter, StateUse } from "./api/types";
 import { draftBlur } from "./AddLine";
 import { useFitHeight } from "./fitHeight";
 import { Tests, newTest } from "./Tests";
@@ -107,8 +107,10 @@ export function DraftInput({
 interface MethodsProps {
   methods: Method[];
   onChange: (methods: Method[]) => void;
-  /** The project's dataclasses, offered in type pickers. */
-  dataclasses?: Dataclass[];
+  /** The project's value types (dataclasses, enums), offered in type pickers. */
+  dataclasses?: Named[];
+  /** The project's declared errors, offered in `fails`. */
+  errors?: Named[];
   kind?: MethodKind;
   /** Factories always return their dataclass: shown, not editable. */
   fixedReturn?: SuggestOption;
@@ -132,6 +134,7 @@ export function Methods({
   methods,
   onChange,
   dataclasses = [],
+  errors = [],
   kind = "method",
   fixedReturn,
   owner = "component",
@@ -159,6 +162,7 @@ export function Methods({
         visibility: "public",
         uses: [],
         tests: [],
+        fails: [],
       },
     ]);
     // Continue with the new method's parameters.
@@ -184,6 +188,7 @@ export function Methods({
           isEntry={entryName !== null && method.name === entryName}
           ownerId={ownerId}
           stateNames={stateNames}
+          errors={errors}
           {...(onMakeEntry ? { onMakeEntry: () => onMakeEntry(method.name) } : {})}
           onChange={(m) => onChange(replaceAt(methods, index, m))}
           onDelete={() => {
@@ -239,6 +244,7 @@ interface MethodEditorProps {
   isEntry: boolean;
   ownerId: string;
   stateNames: string[];
+  errors: Named[];
   onMakeEntry?: () => void;
   onChange: (method: Method) => void;
   onDelete: () => void;
@@ -258,6 +264,7 @@ function MethodEditor({
   isEntry,
   ownerId,
   stateNames,
+  errors,
   onMakeEntry,
   onChange,
   onDelete,
@@ -381,6 +388,13 @@ function MethodEditor({
             uses={method.uses}
             stateNames={stateNames}
             onChange={(uses) => onChange({ ...method, uses })}
+          />
+        )}
+        {(errors.length > 0 || method.fails.length > 0) && (
+          <Fails
+            fails={method.fails}
+            errors={errors}
+            onChange={(fails) => onChange({ ...method, fails })}
           />
         )}
         <span className="spacer" />
@@ -527,6 +541,54 @@ function Uses({ uses, stateNames, onChange }: UsesProps) {
             placeholder="state"
             options={unused.map((n) => ({ value: n, label: n }))}
             onChange={(name) => onChange([...uses, { name, writes: false }])}
+          />
+        </span>
+      )}
+    </span>
+  );
+}
+
+interface FailsProps {
+  fails: string[];
+  errors: Named[];
+  onChange: (fails: string[]) => void;
+}
+
+/** `fails E1, E2`: the declared errors a method may fail with. */
+function Fails({ fails, errors, onChange }: FailsProps) {
+  const names = new Map(errors.map((e) => [e.id, e.name]));
+  const unused = errors.filter((e) => !fails.includes(e.id));
+  return (
+    <span className="uses fails" aria-label="Declared errors">
+      <span className="decl-keyword uses-keyword fails-keyword">fails</span>
+      {fails.map((id, i) => (
+        <span key={id} className="use">
+          {i > 0 && <span className="punct comma">,</span>}
+          <span className={`use-name error-name${names.has(id) ? "" : " missing"}`}>
+            {names.get(id) ?? id}
+          </span>
+          <button
+            type="button"
+            className="icon danger mini"
+            aria-label={`Stop failing with ${names.get(id) ?? id}`}
+            title="Remove"
+            onClick={() => onChange(fails.filter((_, j) => j !== i))}
+          >
+            ✕
+          </button>
+        </span>
+      ))}
+      {unused.length > 0 && (
+        <span className="use-draft">
+          {fails.length > 0 && <span className="punct comma">,</span>}
+          <SuggestInput
+            label="Add error"
+            className="var-name"
+            minSize={1}
+            value=""
+            placeholder="error"
+            options={unused.map((e) => ({ value: e.id, label: e.name }))}
+            onChange={(id) => onChange([...fails, id])}
           />
         </span>
       )}

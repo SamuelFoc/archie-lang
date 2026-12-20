@@ -11,6 +11,8 @@ from typing import Protocol
 
 from archie.core.models import Component
 from archie.core.models import Dataclass
+from archie.core.models import EnumType
+from archie.core.models import ErrorType
 from archie.core.models import Method
 
 
@@ -53,6 +55,9 @@ class ImplementationRequest:
     allowed_imports: tuple[str, ...] = ()
     # All dataclass definitions (methods may use any of them internally).
     dataclasses: tuple[Dataclass, ...] = ()
+    # All enums and declared errors (Layer 12).
+    enums: tuple[EnumType, ...] = ()
+    errors: tuple[ErrorType, ...] = ()
     # A dataclass factory: no instance; receives the class as `cls`.
     factory: bool = False
     previous: Implementation | None = None
@@ -63,8 +68,12 @@ class ImplementationRequest:
         return isinstance(self.component, Dataclass)
 
     def type_names(self) -> dict[str, str]:
-        """Dataclass ID -> name, for displaying type references."""
-        return {d.id: d.name for d in self.dataclasses}
+        """Dataclass, enum and error ID -> name, for displaying references."""
+        return {t.id: t.name for t in [*self.dataclasses, *self.enums, *self.errors]}
+
+    def error_names(self, ids) -> list[str]:
+        names = {e.id: e.name for e in self.errors}
+        return [names.get(i, i) for i in ids]
 
 
 class UnsupportedBehaviorError(Exception):

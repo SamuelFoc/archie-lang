@@ -106,16 +106,21 @@ A method defines behavior, not an implementation.
 | returns | type | Required return type |
 | description | string | Behavioral specification; may be blank in drafts |
 | visibility | `public` or `private` | Optional, default `public`. Private methods are callable only by methods of the same component |
+| fails | array of error ID | The declared errors (§7c) the method may fail with; default empty |
 
 A Parameter has `name` and `type` fields. Names must be unique within the method. Overloads, optional/default arguments, variadic arguments and explicit receivers are not supported. The compiler supplies the receiver when required by the target.
 
 Descriptions may be blank while a program is being drafted (see §9), but must be nonempty for a build. They should state outcomes, edge cases and guarantees. They are natural language, not formally executable predicates. If a method description contradicts its signature or other contracts, the compiler should report the conflict rather than silently change the contract. Successful code generation is not proof of behavioral correctness.
 
+### Failure
+
+A method either returns a value of its return type or **fails with one of its declared errors** (`fails`). Failing is part of the contract: consumers see a dependency's `fails` and either declare the same errors (letting them propagate) or handle them. Every method may also fail with the built-in `InvalidValue(message: String)` when a value violates a declared constraint (§7a). Any other failure — a Python exception, or an Archie error the method does not declare — is an internal error (a bug), never a declared failure: generated code rejects `raise` of an undeclared Archie error, and at run time a wrapper turns an undeclared Archie error escaping a method into `UndeclaredError`. An implementation of an interface method may declare only errors the interface method declares. A run that fails with a declared error reports status `failed` with `{"error": Name, "fields": {...}}`.
+
 ## 6a. Tests
 
-A method may carry declarative tests: `{"name", "arguments": {param: literal}, "expected": literal, "receiver": literal}`, shown as `test "two words": count(text="Hello world") → 2`. Values are Python-style literals (§4a), checked against the method's types. Arguments must match the parameters exactly; `expected` is empty for Void methods (the call must succeed); `receiver` is the instance for dataclass methods and empty otherwise. Test names are unique per method. Tests on interfaces are not supported yet.
+A method may carry declarative tests: `{"name", "arguments": {param: literal}, "expected": literal, "receiver": literal}`, shown as `test "two words": count(text="Hello world") → 2`. Values are Python-style literals (§4a), checked against the method's types. Arguments must match the parameters exactly; `expected` is empty for Void methods (the call must succeed); `receiver` is the instance for dataclass methods and empty otherwise. `expected` may instead be a declared error value, `InvalidOrder(reason="empty")` (an error in the method's `fails`, or `InvalidValue`): the test passes when the call fails with that error and those field values. Test names are unique per method. Tests on interfaces are not supported yet.
 
-Tests run in the sandbox against a build, with freshly constructed objects per test (a component's default instance with its dependencies, resolved through the chosen composition). Results are compared after JSON encoding; Floats within 1e-9. A test whose method is missing from the build or whose signature changed since is skipped as out of date. Tests are part of their method's compilation context (examples the implementation must satisfy), so changing a test regenerates that method; Archie never changes expected values.
+Tests run in the sandbox against a build, with freshly constructed objects per test (a component's default instance with its dependencies, resolved through the chosen composition). Results are compared in the sandbox with the declared type: Floats within 1e-9, Decimals by value (`12.5` equals `12.50`). A test whose method is missing from the build or whose signature changed since is skipped as out of date. Tests are part of their method's compilation context (examples the implementation must satisfy), so changing a test regenerates that method; Archie never changes expected values.
 
 ## 7. Types
 
@@ -127,11 +132,16 @@ A type reference is a string: a built-in type below, a dataclass **ID** (for exa
 | Integer | Arbitrary-precision signed integer | int |
 | Float | Finite binary64 floating-point value | float |
 | Boolean | True or false | bool |
+| Decimal | Exact decimal number (money); JSON string `"12.50"`, literal `12.50` (read exactly from the source text) | decimal.Decimal |
+| Date | Calendar date; ISO string `"2026-12-20"` | datetime.date |
+| DateTime | UTC instant; ISO string with `Z` (`"2026-12-20T14:30:00Z"`; `+00:00` is accepted and normalized, other offsets are rejected) | datetime.datetime (aware, UTC) |
+| Duration | Length of time; ISO 8601 subset with days, hours, minutes and seconds (`"PT1H30M"`, `"P14D"`, `"-PT5M"`; no years, months or weeks) | datetime.timedelta |
 | Void | No result | None |
 | List[T] | Ordered list of T (T is not Void) | list[T] |
 | Map[String, V] | Map from string keys to V (V is not Void) | dict[str, V] |
 | Optional[T] | A T or no value, `None` (JSON `null`); T is not Void or Optional | T \| None |
 | *dataclass ID* | A value of that dataclass (§7a) | frozen dataclass |
+| *enum ID* | One value of that enum (§7b); JSON the value name, literal `OrderStatus.paid` | enum.Enum |
 
 Void is allowed only as a return type. There are no implicit conversions specified by Archie. Boundary values must match the declared type (Boolean is not Integer). Integer-to-Float conversion is not automatic. NaN and infinity are outside the v0.1 value domain. String length semantics, rounding and similar behavior should be described when significant. `Optional[T]` means the value may be missing; it does not make a parameter omittable: every parameter is passed, an Optional one possibly as `None` (default values are deferred). `None` is a value only of Optional types, so a non-Optional parameter, field or result never receives or returns `None`. Optional nests inside collections (`List[Optional[Integer]]`) and the other way round (`Optional[List[Integer]]`). User-defined generics and unions are deferred.
 
@@ -149,6 +159,18 @@ A dataclass is an immutable value type. Unlike components (one instance per run,
 | methods | array of Method | Behavior on an instance |
 
 Field, factory and method names are unique within a dataclass. Factories receive no instance; there may be several (e.g. `parse`, `fromCents`, `zero`). They are not *the* constructor: the plain field constructor is generated. Factories return their own dataclass or `Optional` of it (`None` when the input does not describe a value, e.g. `parse`); functions returning other types belong in components. Methods must not change the instance: they return new values. The plain field constructor is generated by the compiler. Dataclasses cannot depend on components. A dataclass may not contain itself through direct fields (that value could never be constructed); containing an `Optional`, `List` or `Map` of itself is allowed (`next: Optional[Node]`). Factories and methods may be private (§6).
+
+### Constraints
+
+A numeric field (Integer, Float, Decimal or Optional of one) of a dataclass may declare inclusive bounds `min` and `max` (literals of the field's type, `min ≤ max`). Constructing a value outside them fails with `InvalidValue` — in literals (a validation error), in Run arguments (rejected before the run) and in generated code (the dataclass checks its fields on construction). `None` passes.
+
+## 7b. Enum
+
+An enum is a closed set of named values: `{"id", "name", "description", "values": [{"name", "description"}]}`, stored in `enums/<id>.json`. Value names start with a lowercase letter and are unique; an enum has at least one value. Enums are types (usable wherever a type is), referenced by ID; values are written `OrderStatus.paid` in literals and are their name in JSON.
+
+## 7c. Error
+
+A declared error is a named failure carrying fields: `{"id", "name", "description", "fields"}`, stored in `errors/<id>.json`. Its description (required for a build) says when it happens. Errors are not value types: they appear only in methods' `fails` and as expected values of tests. They are raised in generated code as `raise InvalidOrder(reason="empty")`. `InvalidValue` is built in and reserved.
 
 ## 8. Project and dependency semantics
 
@@ -349,3 +371,8 @@ The core models can parse and serialize the example. A subsequent loader and sem
   source (`source.json`) and are verified against their file hashes before
   they run; one build per project at a time. See `docs/architecture.md` for
   trust boundaries and what is not enforced.
+- **v0.1.1 (Layer 12):** Decimal, Date, DateTime (UTC) and Duration
+  (§7); enums (§7b); declared errors and `fails` (§6, §7c), with
+  `InvalidValue` and runtime enforcement (`UndeclaredError`); numeric
+  constraints `min`/`max` on dataclass fields; tests may expect an error.
+  Runs report status `failed` with a structured failure. Prompt version 9.

@@ -1,0 +1,36 @@
+{
+    "provider": "llm",
+    "runs": [
+        {
+            "arguments": {
+                "order": {
+                    "lines": [
+                        {"product": "pen", "quantity": 2, "unitPrice": "1.25"},
+                        {"product": "pad", "quantity": 1, "unitPrice": "2.50"}
+                    ],
+                    "status": "paid",
+                    "placedAt": "2026-12-20T23:30:00Z"
+                }
+            },
+            "result": "Subtotal: 5.00\nVAT: 1.00\nTotal: 6.00\nDue: 2027-01-03"
+        },
+        {
+            "arguments": {
+                "order": {
+                    "lines": [{"product": "ink", "quantity": 3, "unitPrice": "4.11"}],
+                    "status": "open",
+                    "placedAt": "2026-02-20T08:00:00Z"
+                }
+            },
+            "result": "Subtotal: 12.33\nVAT: 2.47\nTotal: 14.80\nDue: 2026-03-06"
+        }
+    ],
+    "failures": [
+        {
+            "arguments": {
+                "order": {"lines": [], "status": "open", "placedAt": "2026-12-20T10:00:00Z"}
+            },
+            "failure": {"error": "InvalidOrder", "fields": {"reason": "empty"}}
+        }
+    ]
+}

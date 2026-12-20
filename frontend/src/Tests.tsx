@@ -129,12 +129,14 @@ export function Tests({ ownerId, method, receiver, onChange }: TestsProps) {
             })}
             <span className="punct">)</span>
             <span className="punct arrow">→</span>
-            {method.returns === "Void" ? (
+            {method.returns === "Void" && method.fails.length === 0 && !test.expected ? (
               <span className="muted">succeeds</span>
             ) : (
               <LiteralInput
                 aria-label="Expected value"
                 value={test.expected}
+                placeholder={method.returns === "Void" ? "succeeds" : undefined}
+                title='The expected value, or a declared error such as InvalidOrder(reason="empty")'
                 onValue={(expected) => update(index, { ...test, expected })}
               />
             )}
@@ -167,7 +169,7 @@ function TestOutcome({ result }: { result: TestResult }) {
   if (result.status === "failed") {
     return (
       <span className="test-outcome failed" aria-label="Test failed" title="Failed">
-        ✗ got {JSON.stringify(result.actual)}
+        ✗ got {result.failure ? `error ${result.failure}` : JSON.stringify(result.actual)}
       </span>
     );
   }

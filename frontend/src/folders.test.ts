@@ -4,7 +4,7 @@ import type { Project } from "./api/types";
 import { addFolder, allFolders, moveItem, normalizeFolder, removeFolder, renameFolder } from "./folders";
 
 const project = (folders: string[], items: Record<string, string>): Project => ({
-  schema_version: 1,
+  schema_version: 1, enums: [], errors: [],
   name: "P",
   root_component: "app",
   entry_method: "run",

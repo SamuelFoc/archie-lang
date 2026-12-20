@@ -271,7 +271,7 @@ export interface components {
          * ArchieType
          * @enum {string}
          */
-        ArchieType: "String" | "Integer" | "Float" | "Boolean" | "Void";
+        ArchieType: "String" | "Integer" | "Float" | "Boolean" | "Void" | "Decimal" | "Date" | "DateTime" | "Duration";
         /**
          * Binding
          * @description Which concrete instance(s) fill a required interface.
@@ -619,6 +619,16 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Max
+             * @default
+             */
+            max: string;
+            /**
+             * Min
+             * @default
+             */
+            min: string;
             /** Name */
             name: string;
             /** Type */
@@ -631,6 +641,16 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Max
+             * @default
+             */
+            max: string;
+            /**
+             * Min
+             * @default
+             */
+            min: string;
             /** Name */
             name: string;
             /** Type */
@@ -644,6 +664,11 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Values
+             * @default []
+             */
+            values: string[];
         };
         /**
          * Dependency
@@ -677,6 +702,116 @@ export interface components {
              * @enum {string}
              */
             severity: "error" | "warning";
+        };
+        /**
+         * EnumType
+         * @description A closed set of named values: `enum OrderStatus  new | paid | shipped`.
+         */
+        "EnumType-Input": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Values */
+            values?: components["schemas"]["EnumValue-Input"][];
+        };
+        /**
+         * EnumType
+         * @description A closed set of named values: `enum OrderStatus  new | paid | shipped`.
+         */
+        "EnumType-Output": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Values */
+            values: components["schemas"]["EnumValue-Output"][];
+        };
+        /** EnumValue */
+        "EnumValue-Input": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+        };
+        /** EnumValue */
+        "EnumValue-Output": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ErrorType
+         * @description A declared error: part of the public contract of the methods that
+         *     declare it in `fails`. Fields describe the failure (like a dataclass).
+         */
+        "ErrorType-Input": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Fields */
+            fields?: components["schemas"]["DataclassField-Input"][];
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ErrorType
+         * @description A declared error: part of the public contract of the methods that
+         *     declare it in `fails`. Fields describe the failure (like a dataclass).
+         */
+        "ErrorType-Output": {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Fields */
+            fields: components["schemas"]["DataclassField-Output"][];
+            /**
+             * Folder
+             * @default
+             */
+            folder: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** GraphComponentOut */
         GraphComponentOut: {
@@ -850,6 +985,8 @@ export interface components {
              * @default
              */
             description: string;
+            /** Fails */
+            fails?: string[];
             /** Name */
             name: string;
             /** Parameters */
@@ -870,6 +1007,8 @@ export interface components {
              * @default
              */
             description: string;
+            /** Fails */
+            fails: string[];
             /** Name */
             name: string;
             /** Parameters */
@@ -962,6 +1101,10 @@ export interface components {
             dataclasses?: components["schemas"]["Dataclass-Input"][];
             /** Entry Method */
             entry_method: string;
+            /** Enums */
+            enums?: components["schemas"]["EnumType-Input"][];
+            /** Errors */
+            errors?: components["schemas"]["ErrorType-Input"][];
             /** Folders */
             folders?: string[];
             /** Interfaces */
@@ -992,6 +1135,10 @@ export interface components {
             dataclasses: components["schemas"]["Dataclass-Output"][];
             /** Entry Method */
             entry_method: string;
+            /** Enums */
+            enums: components["schemas"]["EnumType-Output"][];
+            /** Errors */
+            errors: components["schemas"]["ErrorType-Output"][];
             /** Folders */
             folders: string[];
             /** Interfaces */
@@ -1062,11 +1209,13 @@ export interface components {
             error: string | null;
             /** Exit Code */
             exit_code: number | null;
+            /** Failure */
+            failure: unknown;
             /**
              * Status
              * @enum {string}
              */
-            status: "success" | "error" | "timeout" | "unavailable";
+            status: "success" | "failed" | "error" | "timeout" | "unavailable";
             /**
              * Stderr
              * @default
@@ -1232,6 +1381,10 @@ export interface components {
             error: string | null;
             /** Expected */
             expected: unknown;
+            /** Expected Failure */
+            expected_failure: string | null;
+            /** Failure */
+            failure: string | null;
             /** Method */
             method: string;
             /** Name */
@@ -1840,9 +1993,9 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const archieTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArchieType"]> = ["String", "Integer", "Float", "Boolean", "Void"];
+export const archieTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ArchieType"]> = ["String", "Integer", "Float", "Boolean", "Void", "Decimal", "Date", "DateTime", "Duration"];
 export const diagnosticSeverityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Diagnostic"]["severity"]> = ["error", "warning"];
 export const jobOutStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["JobOut"]["status"]> = ["running", "succeeded", "failed"];
-export const runResultStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunResult"]["status"]> = ["success", "error", "timeout", "unavailable"];
+export const runResultStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["RunResult"]["status"]> = ["success", "failed", "error", "timeout", "unavailable"];
 export const testResultStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TestResult"]["status"]> = ["passed", "failed", "error", "skipped"];
 export const visibilityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Visibility"]> = ["public", "private"];

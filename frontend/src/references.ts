@@ -31,6 +31,7 @@ function typeUses(project: Project) {
   const methods = (owner: string, ownerName: string, list: Method[]) => {
     for (const m of list) {
       uses.push({ owner, label: `${ownerName}.${m.name} returns`, type: m.returns });
+      for (const e of m.fails) uses.push({ owner, label: `${ownerName}.${m.name} fails`, type: e });
       for (const p of m.parameters) {
         uses.push({ owner, label: `${ownerName}.${m.name}(${p.name})`, type: p.type });
       }
@@ -48,6 +49,9 @@ function typeUses(project: Project) {
     methods(d.id, d.name, [...d.factories, ...d.methods]);
   }
   for (const i of project.interfaces) methods(i.id, i.name, i.methods);
+  for (const e of project.errors) {
+    for (const f of e.fields) uses.push({ owner: e.id, label: `${e.name}.${f.name}`, type: f.type });
+  }
   return uses;
 }
 
@@ -83,7 +87,7 @@ export function usedBy(project: Project, id: string): Reference[] {
   return refs;
 }
 
-export type ItemKind = "component" | "dataclass" | "interface" | "composition" | "method";
+export type ItemKind = "component" | "dataclass" | "interface" | "enum" | "error" | "composition" | "method";
 
 export interface SearchItem {
   kind: ItemKind;
@@ -108,6 +112,8 @@ export function searchItems(project: Project): SearchItem[] {
     ...project.interfaces.map((i) => ({ kind: "interface" as const, o: i, methods: i.methods })),
   ];
   for (const { kind, o } of owners) items.push({ kind, id: o.id, name: o.name, detail: o.description });
+  for (const e of project.enums) items.push({ kind: "enum", id: e.id, name: e.name, detail: e.description });
+  for (const e of project.errors) items.push({ kind: "error", id: e.id, name: e.name, detail: e.description });
   for (const { name, id } of compositions(project)) {
     const label = name === "default" ? "Composition" : `Composition ${name}`;
     items.push({ kind: "composition", id, name: label, detail: "" });
@@ -167,6 +173,8 @@ export function changedItems(before: Project, after: Project): Set<string> {
   compare(before.components, after.components);
   compare(before.dataclasses, after.dataclasses);
   compare(before.interfaces, after.interfaces);
+  compare(before.enums, after.enums);
+  compare(before.errors, after.errors);
   const named = (p: Project) => compositions(p).map((x) => ({ ...x.composition, id: x.id }));
   compare(named(before), named(after));
   return changed;

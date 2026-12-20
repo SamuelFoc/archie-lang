@@ -77,9 +77,10 @@ describe("BuildPanel", () => {
           {
             id: "money",
             name: "Money",
+            values: [],
             fields: [
-              { name: "cents", type: "Integer", description: "" },
-              { name: "currency", type: "String", description: "" },
+              { name: "cents", type: "Integer", description: "", min: "", max: "" },
+              { name: "currency", type: "String", description: "", min: "", max: "" },
             ],
           },
         ],
@@ -116,9 +117,10 @@ describe("BuildPanel", () => {
           {
             id: "report",
             name: "Report",
+            values: [],
             fields: [
-              { name: "words", type: "Integer", description: "" },
-              { name: "longest", type: "Optional[String]", description: "" },
+              { name: "words", type: "Integer", description: "", min: "", max: "" },
+              { name: "longest", type: "Optional[String]", description: "", min: "", max: "" },
             ],
           },
         ],
@@ -159,7 +161,7 @@ describe("BuildPanel", () => {
         />
         <BuildPanel
           build={build}
-          runResult={{ status: "success", value: "Hello, Archie!", error: null, stdout: "", stderr: "", exit_code: 0, duration_ms: 12 }}
+          runResult={{ status: "success", value: "Hello, Archie!", error: null, failure: null, stdout: "", stderr: "", exit_code: 0, duration_ms: 12 }}
           running={false}
           onRun={() => {}}
         />
@@ -168,6 +170,45 @@ describe("BuildPanel", () => {
     expect(screen.getByText("Build failed.")).toBeInTheDocument();
     expect(screen.getByText("Nope.")).toBeInTheDocument();
     expect(screen.getByLabelText("Run result")).toHaveTextContent("Hello, Archie!");
+  });
+
+  it("offers enum values, sends Decimal text and shows declared failures", async () => {
+    const user = userEvent.setup();
+    const onRun = vi.fn();
+    const typed: Build = {
+      ...build,
+      manifest: {
+        ...build.manifest,
+        entry_parameters: [
+          { name: "status", type: "order-status" },
+          { name: "price", type: "Decimal" },
+        ],
+        dataclasses: [{ id: "order-status", name: "OrderStatus", fields: [], values: ["open", "paid"] }],
+      },
+    };
+    render(
+      <BuildPanel
+        build={typed}
+        runResult={{
+          status: "failed",
+          value: null,
+          error: "InvalidOrder(reason='empty')",
+          failure: { error: "InvalidOrder", fields: { reason: "empty" } },
+          stdout: "",
+          stderr: "",
+          exit_code: 0,
+          duration_ms: 3,
+        }}
+        running={false}
+        onRun={onRun}
+      />,
+    );
+    await user.selectOptions(screen.getByLabelText("Argument status"), "paid");
+    await user.type(screen.getByLabelText("Argument price"), "12.50");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(onRun).toHaveBeenCalledWith({ status: "paid", price: "12.50" });
+    expect(screen.getByLabelText("Run result")).toHaveTextContent("Failed with a declared error");
+    expect(screen.getByLabelText("Run result")).toHaveTextContent("InvalidOrder(reason='empty')");
   });
 
   it("asks for a build before running", () => {

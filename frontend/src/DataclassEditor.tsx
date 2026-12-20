@@ -2,20 +2,21 @@ import { useRef, useState } from "react";
 
 import { AddLine, draftBlur } from "./AddLine";
 
-import type { Dataclass, DataclassField } from "./api/types";
+import type { Dataclass, DataclassField, Named } from "./api/types";
 import { SuggestInput } from "./ComponentPicker";
 import { AutoTextarea, DraftInput, Methods, focusLater } from "./Methods";
 import { highlightType, typeOptions } from "./typeOptions";
 
 interface DataclassEditorProps {
   dataclass: Dataclass;
-  dataclasses: Dataclass[];
+  dataclasses: Named[];
+  errors?: Named[];
   onChange: (dataclass: Dataclass) => void;
   onDelete: () => void;
 }
 
 /** A dataclass in the same class-like card as components. */
-export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: DataclassEditorProps) {
+export function DataclassEditor({ dataclass, dataclasses, errors = [], onChange, onDelete }: DataclassEditorProps) {
   const self = { value: dataclass.id, label: dataclass.name || dataclass.id };
   const [adding, setAdding] = useState<string | null>(null);
   const end = () => setAdding(null);
@@ -67,6 +68,7 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
         methods={dataclass.factories}
         ownerId={dataclass.id}
         dataclasses={dataclasses}
+        errors={errors}
         fixedReturn={self}
         adding={adding === "factory"}
         onAddingEnd={end}
@@ -78,6 +80,7 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
         methods={dataclass.methods}
         ownerId={dataclass.id}
         dataclasses={dataclasses}
+        errors={errors}
         adding={adding === "method"}
         onAddingEnd={end}
         onChange={(methods) => onChange({ ...dataclass, methods })}
@@ -99,13 +102,13 @@ export function DataclassEditor({ dataclass, dataclasses, onChange, onDelete }: 
 
 interface FieldsProps {
   fields: DataclassField[];
-  dataclasses: Dataclass[];
+  dataclasses: Named[];
   onChange: (fields: DataclassField[]) => void;
   adding: boolean;
   onAddingEnd: () => void;
 }
 
-function Fields({ fields, dataclasses, onChange, adding, onAddingEnd }: FieldsProps) {
+export function Fields({ fields, dataclasses, onChange, adding, onAddingEnd }: FieldsProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const options = typeOptions(dataclasses, { allowVoid: false });
   const update = (index: number, field: DataclassField) =>
@@ -113,7 +116,7 @@ function Fields({ fields, dataclasses, onChange, adding, onAddingEnd }: FieldsPr
 
   const add = (name: string) => {
     onAddingEnd();
-    onChange([...fields, { name, type: "String", description: "" }]);
+    onChange([...fields, { name, type: "String", description: "", min: "", max: "" }]);
     focusLater(sectionRef.current, `[data-field="${fields.length}"] [aria-label="Field type"]`);
   };
 
@@ -145,6 +148,12 @@ function Fields({ fields, dataclasses, onChange, adding, onAddingEnd }: FieldsPr
             options={options}
             onChange={(type) => update(index, { ...field, type })}
           />
+          {isNumeric(field.type) && (
+            <span className="bounds" aria-label="Constraints">
+              <Bound label="Minimum" symbol="≥" value={field.min} onChange={(min) => update(index, { ...field, min })} />
+              <Bound label="Maximum" symbol="≤" value={field.max} onChange={(max) => update(index, { ...field, max })} />
+            </span>
+          )}
         </div>
       ))}
       {adding && (
@@ -154,5 +163,41 @@ function Fields({ fields, dataclasses, onChange, adding, onAddingEnd }: FieldsPr
         </div>
       )}
     </section>
+  );
+}
+
+const NUMERIC = ["Integer", "Float", "Decimal"];
+
+/** Integer, Float, Decimal or Optional of one: fields that may have bounds. */
+export function isNumeric(type: string): boolean {
+  const inner = /^Optional\[(.*)\]$/.exec(type.replace(/\s/g, ""))?.[1] ?? type.trim();
+  return NUMERIC.includes(inner);
+}
+
+function Bound({
+  label,
+  symbol,
+  value,
+  onChange,
+}: {
+  label: string;
+  symbol: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <span className={`bound${value ? " set" : ""}`}>
+      <span className="punct">{symbol}</span>
+      <input
+        aria-label={label}
+        className="code-input literal"
+        value={value}
+        placeholder="–"
+        style={{ width: `${Math.max(value.length, 1) + 0.5}ch` }}
+        spellCheck={false}
+        title={`${label} (inclusive); a violating value fails with InvalidValue. Leave empty for none.`}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </span>
   );
 }

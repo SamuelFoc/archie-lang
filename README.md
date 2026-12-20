@@ -6,8 +6,9 @@ behavior; implementations are generated build artifacts.
 
 - Language specification: [docs/language-spec.md](docs/language-spec.md)
 - Roadmap: [docs/implementation-plan.md](docs/implementation-plan.md)
-- Status: [docs/progress.md](docs/progress.md) — **v0.1.0, the MVP**: define
+- Status: [docs/progress.md](docs/progress.md) — **v0.1.1** (after the v0.1.0 MVP): define
   components (with state, settings and interfaces), immutable dataclasses,
+  enums, declared errors, Decimal/Date/DateTime/Duration values,
   compositions and declarative tests in the browser IDE; compile method
   implementations with an LLM (OpenAI) or the offline Demo provider,
   incrementally; run programs and tests in an isolated Docker sandbox.
@@ -29,7 +30,7 @@ cp .env.example .env    # optional: add an OpenAI key (see below)
 ```
 
 Open http://localhost:5173 and create a project, or open an example: copy it
-into the workspace first, e.g. `cp -R examples/v0.1.0-expense-report workspace/`,
+into the workspace first, e.g. `cp -R examples/v0.1.1-order-calculator workspace/`,
 then pick it from the project menu. Ctrl+C stops
 both servers. Ports: `ARCHIE_BACKEND_PORT` and `ARCHIE_FRONTEND_PORT`.
 
@@ -160,7 +161,7 @@ backend/tests/              pytest
 frontend/src/               React + TypeScript IDE
 frontend/src/api/           generated schema, typed client
 frontend/e2e/               Playwright tests
-examples/                   one example per version, e.g. v0.1.0-expense-report (see examples/README.md)
+examples/                   one example per version, e.g. v0.1.1-order-calculator (see examples/README.md)
 dev.sh, compose.yaml        start Archie locally (compose: optional)
 workspace/                  projects created in the IDE, builds in workspace/.builds (git-ignored)
 ```

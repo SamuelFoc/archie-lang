@@ -1,19 +1,20 @@
 import { useState } from "react";
 
 import { AddLine } from "./AddLine";
-import type { Dataclass, Interface } from "./api/types";
+import type { Interface, Named } from "./api/types";
 import { AutoTextarea, Methods } from "./Methods";
 
 interface InterfaceEditorProps {
   iface: Interface;
-  dataclasses: Dataclass[];
+  dataclasses: Named[];
+  errors?: Named[];
   implementers: string[];
   onChange: (iface: Interface) => void;
   onDelete: () => void;
 }
 
 /** An interface: named, public method contracts that components implement. */
-export function InterfaceEditor({ iface, dataclasses, implementers, onChange, onDelete }: InterfaceEditorProps) {
+export function InterfaceEditor({ iface, dataclasses, errors = [], implementers, onChange, onDelete }: InterfaceEditorProps) {
   const [adding, setAdding] = useState(false);
   return (
     <article className="class-card" aria-label={`Interface ${iface.name}`}>
@@ -45,6 +46,7 @@ export function InterfaceEditor({ iface, dataclasses, implementers, onChange, on
         owner="interface"
         methods={iface.methods}
         dataclasses={dataclasses}
+        errors={errors}
         adding={adding}
         onAddingEnd={() => setAdding(false)}
         onChange={(methods) => onChange({ ...iface, methods })}
