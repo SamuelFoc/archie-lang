@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, api, followJob } from "./api/client";
 import type { ConsoleState } from "./buildConsole";
 import { applyEvent, emptyConsole } from "./buildConsole";
 import type { Theme } from "./theme";
 import { applyTheme, initialTheme } from "./theme";
-import type { BuildStatus } from "./BuildPanel";
+import type { BuildStatus, RunTab } from "./BuildPanel";
 import { BuildOutput, BuildPanel } from "./BuildPanel";
 import { ComponentEditor } from "./ComponentEditor";
 import { BuildFiles } from "./BuildFiles";
@@ -19,11 +19,16 @@ import { TestResultsContext, resultKey } from "./Tests";
 import { suggestId } from "./ids";
 import { SidebarResizer, useSidebarWidth } from "./SidebarResizer";
 import { DependencyGraph } from "./DependencyGraph";
+import { QuickOpen } from "./QuickOpen";
+import { UsedBy } from "./UsedBy";
+import type { SearchItem } from "./references";
+import { changedItems, problemsByItem } from "./references";
 import type {
   Build,
   BuildManifest,
   Component,
   Dataclass,
+  Diagnostic,
   Graph,
   Interface,
   Project,
@@ -37,6 +42,19 @@ interface Notice {
   kind: "error" | "info";
   message: string;
   details?: string[];
+}
+
+/** Scroll a method (or factory) card of the open editor into view. */
+function revealMethod(name: string) {
+  window.setTimeout(() => {
+    const card = document.querySelector(
+      `[aria-label="Method ${CSS.escape(name)}"], [aria-label="Factory ${CSS.escape(name)}"]`,
+    );
+    if (!(card instanceof HTMLElement)) return;
+    card.scrollIntoView?.({ block: "center" });
+    card.classList.add("flash");
+    window.setTimeout(() => card.classList.remove("flash"), 1200);
+  }, 0);
 }
 
 function toNotice(error: unknown): Notice {
@@ -93,28 +111,56 @@ export default function App() {
   const [buildComposition, setBuildComposition] = useState("default");
   const [testComposition, setTestComposition] = useState<string | null>(null);
   const [testReport, setTestReport] = useState<TestReport | null>(null);
-  const [runTab, setRunTab] = useState<"run" | "tests">("run");
+  const [runTab, setRunTab] = useState<RunTab>("run");
+  // Layer 11: quick open, backend reachability, the open build's source.
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [buildSource, setBuildSource] = useState<Project | null>(null);
 
   const dirty = draft !== null && JSON.stringify(draft) !== savedJson;
+  const changed = useMemo(
+    () => (draft && savedJson ? changedItems(JSON.parse(savedJson) as Project, draft) : new Set<string>()),
+    [draft, savedJson],
+  );
+  const problems: Diagnostic[] =
+    status.kind === "validated" || status.kind === "built" ? status.diagnostics : [];
 
   const refreshProjects = useCallback(async () => {
     try {
       setProjects(await api.listProjects());
+      setOffline(false);
     } catch (error) {
-      setNotice(toNotice(error));
+      if (error instanceof ApiError && error.offline) setOffline(true);
+      else setNotice(toNotice(error));
     }
   }, []);
 
-  useEffect(() => {
+  const connect = useCallback(() => {
     void refreshProjects();
     api
       .getProviders()
       .then((p) => {
         setProviders(p);
-        setProvider(p.default);
+        setProvider((current) => current ?? p.default);
       })
       .catch(() => setProviders(null));
   }, [refreshProjects]);
+
+  useEffect(connect, [connect]);
+
+  // The open build's stored source, to count items changed since it.
+  useEffect(() => {
+    setBuildSource(null);
+    if (!build) return;
+    let current = true;
+    api
+      .getBuildSource(build.manifest.id)
+      .then((source) => current && setBuildSource(source))
+      .catch(() => undefined); // Builds before v0.1.0 have no stored source.
+    return () => {
+      current = false;
+    };
+  }, [build]);
 
   const refreshHistory = (id: string) =>
     api
@@ -240,6 +286,11 @@ export default function App() {
         e.preventDefault();
         shortcutSave.current();
       }
+      // ⌘P / Ctrl+P: quick open (instead of the browser's print dialog).
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        setQuickOpen(true);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -254,10 +305,18 @@ export default function App() {
       if (dirty && !(await persist())) return;
       await action(projectId);
     } catch (error) {
+      if (error instanceof ApiError && error.offline) setOffline(true);
       setNotice(toNotice(error));
     } finally {
       setBusy(false);
     }
+  };
+
+  // Problems open the Problems tab of the bottom panel.
+  const showProblems = (diagnostics: Diagnostic[]) => {
+    if (diagnostics.length === 0) return;
+    setRunTab("problems");
+    setRunOpen(true);
   };
 
   const validate = () =>
@@ -265,20 +324,35 @@ export default function App() {
       setOutputOpen(true);
       const result = await api.validateProject(id);
       setStatus({ kind: "validated", ...result });
+      showProblems(result.diagnostics);
     });
+
+  // Start a build job; if this project is already building (409), follow
+  // the running build instead of starting another.
+  const startOrJoinBuild = async (id: string, composition: string) => {
+    try {
+      return await api.startBuild(
+        id,
+        provider,
+        activeProvider?.reasoning_efforts.length ? reasoningEffort : null,
+        regenerate,
+        composition,
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && error.jobId) {
+        setNotice({ kind: "info", message: "This project is already building; following that build." });
+        return api.getJob(error.jobId);
+      }
+      throw error;
+    }
+  };
 
   // Build with a composition; returns the build if it succeeded.
   const buildWith = async (id: string, composition: string): Promise<Build | null> => {
     setBuildConsole(emptyConsole);
     setOutputOpen(true);
     setStatus({ kind: "building" });
-    const job = await api.startBuild(
-      id,
-      provider,
-      activeProvider?.reasoning_efforts.length ? reasoningEffort : null,
-      regenerate,
-      composition,
-    );
+    const job = await startOrJoinBuild(id, composition);
     const final = await followJob(job.id, (event) =>
       setBuildConsole((current) => applyEvent(current, event)),
     );
@@ -288,6 +362,7 @@ export default function App() {
       return null;
     }
     setStatus({ kind: "built", success: result.success, diagnostics: result.diagnostics });
+    if (!result.success) showProblems(result.diagnostics);
     if (result.build) {
       setBuild(result.build);
       setRunResult(null);
@@ -309,31 +384,9 @@ export default function App() {
 
   const buildProject = () =>
     withSavedProject(async (id) => {
-      setBuildConsole(emptyConsole);
-      setOutputOpen(true);
-      setStatus({ kind: "building" });
-      const job = await api.startBuild(
-        id,
-        provider,
-        activeProvider?.reasoning_efforts.length ? reasoningEffort : null,
-        regenerate,
-        buildComposition,
-      );
-      const final = await followJob(job.id, (event) =>
-        setBuildConsole((current) => applyEvent(current, event)),
-      );
-      const result = final.result;
-      if (!result) {
-        setStatus({ kind: "built", success: false, diagnostics: [] });
-        return;
-      }
-      setStatus({ kind: "built", success: result.success, diagnostics: result.diagnostics });
-      if (result.build) {
-        setBuild(result.build);
-        setRunResult(null);
+      if (await buildWith(id, buildComposition)) {
         setRunTab("run");
         setRunOpen(true);
-        void refreshHistory(id);
       }
     });
 
@@ -358,7 +411,9 @@ export default function App() {
       const before = draft.components.find((c) => c.id === updated.id)?.methods ?? [];
       const at = before.findIndex((m) => m.name === entry);
       const renamed = at >= 0 ? updated.methods[at] : undefined;
-      if (at >= 0 && updated.methods.length === before.length && renamed) {
+      if (updated.methods.some((m) => m.name === entry)) {
+        // Still there (possibly moved or duplicated): keep it.
+      } else if (at >= 0 && updated.methods.length === before.length && renamed) {
         // The entry point is referenced by name: follow renames.
         entry = renamed.name;
       } else if (at < 0 && updated.methods.length > before.length) {
@@ -409,6 +464,23 @@ export default function App() {
     ...(draft?.interfaces ?? []).map((i) => i.id),
     ...(draft?.composition.instances ?? []).map((i) => i.id),
   ];
+
+  // Open an item from the sidebar, search or a diagnostic (a new trail).
+  const openItem = (id: string, method?: string | null) => {
+    setOpenFile(null);
+    setTrail([id]);
+    if (method) revealMethod(method);
+  };
+
+  const openSearchResult = (item: SearchItem) => openItem(item.id, item.method);
+  const openDiagnostic = (d: Diagnostic) => {
+    if (d.component_id) openItem(d.component_id, d.method);
+  };
+  const openByName = (name: string) => {
+    const item =
+      draft?.components.find((c) => c.name === name) ?? draft?.dataclasses.find((d) => d.name === name);
+    if (item) openItem(item.id);
+  };
 
   const navigateTo = (target: string) => {
     // Map[String, x] opens the interface x; a named instance opens the composition.
@@ -572,6 +644,18 @@ export default function App() {
         </form>
         <div className="spacer" />
         {draft && (
+          <button
+            type="button"
+            className="search-button"
+            aria-label="Quick open"
+            aria-keyshortcuts="Meta+P Control+P"
+            title={`Search the project (${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+"}P)`}
+            onClick={() => setQuickOpen(true)}
+          >
+            <span aria-hidden="true">⌕</span> Search
+          </button>
+        )}
+        {draft && (
           <span className={dirty ? "status dirty" : "status"}>
             {dirty ? "Unsaved changes" : "All changes saved"}
           </span>
@@ -635,6 +719,22 @@ export default function App() {
         />
       </header>
 
+      {offline && (
+        <div className="notice error offline" role="alert">
+          <span>
+            Cannot reach the Archie backend. Start it with <code>./dev.sh</code> (or see the
+            README), then retry.
+          </span>
+          <button type="button" onClick={connect}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {quickOpen && draft && (
+        <QuickOpen project={draft} onOpen={openSearchResult} onClose={() => setQuickOpen(false)} />
+      )}
+
       {notice && (
         <div className={`notice ${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
           <span>{notice.message}</span>
@@ -660,10 +760,9 @@ export default function App() {
               unreachable={
                 new Set(graph?.components.filter((g) => !g.reachable).map((g) => g.id) ?? [])
               }
-              onSelect={(id) => {
-                setOpenFile(null);
-                setTrail([id]);
-              }}
+              onSelect={(id) => openItem(id)}
+              problems={problemsByItem(problems)}
+              changed={changed}
               onChange={setDraft}
               onCreateComponent={createComponent}
               onCreateDataclass={createDataclass}
@@ -682,6 +781,12 @@ export default function App() {
               status={status}
               open={outputOpen}
               onToggle={() => setOutputOpen((o) => !o)}
+              onOpenDiagnostic={openDiagnostic}
+              onOpenMethod={openByName}
+              onShowProblems={() => {
+                setRunTab("problems");
+                setRunOpen(true);
+              }}
             />
           )}
           {draft && <BuildFiles build={build} openFile={openFile} onOpen={setOpenFile} />}
@@ -714,6 +819,7 @@ export default function App() {
               onNavigate={navigateTo}
             />
           ) : selectedInterface && draft ? (
+            <>
             <InterfaceEditor
               key={selectedInterface.id}
               iface={selectedInterface}
@@ -724,7 +830,10 @@ export default function App() {
               onChange={updateInterface}
               onDelete={() => deleteInterface(selectedInterface)}
             />
+            <UsedBy project={draft} id={selectedInterface.id} onNavigate={navigateTo} />
+            </>
           ) : selectedDataclass && draft ? (
+            <>
             <DataclassEditor
               key={selectedDataclass.id}
               dataclass={selectedDataclass}
@@ -732,6 +841,8 @@ export default function App() {
               onChange={updateDataclass}
               onDelete={() => deleteDataclass(selectedDataclass)}
             />
+            <UsedBy project={draft} id={selectedDataclass.id} onNavigate={navigateTo} />
+            </>
           ) : selected && draft ? (
             <>
               <nav className="breadcrumbs" aria-label="Breadcrumbs">
@@ -768,7 +879,12 @@ export default function App() {
                 stale={dirty}
                 onNavigate={navigateTo}
               />
+              <UsedBy project={draft} id={selected.id} onNavigate={navigateTo} />
             </>
+          ) : projectId && !draft ? (
+            <div className="empty" role="status">
+              <p className="muted">Loading project…</p>
+            </div>
           ) : (
             <div className="empty">
               <h2>Welcome to Archie</h2>
@@ -801,7 +917,10 @@ export default function App() {
             tab={runTab}
             onTab={setRunTab}
             testReport={testReport}
-            onOpenTest={(ownerId) => navigateTo(ownerId)}
+            onOpenTest={(ownerId) => openItem(ownerId)}
+            problems={problems}
+            onOpenDiagnostic={openDiagnostic}
+            changedSinceBuild={buildSource && draft ? changedItems(buildSource, draft).size : null}
           />
         )}
         </div>

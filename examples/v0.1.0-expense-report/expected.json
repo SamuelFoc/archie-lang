@@ -1,0 +1,22 @@
+{
+    "provider": "llm",
+    "runs": [
+        {
+            "arguments": {
+                "lines": [
+                    "food;10.00;lunch",
+                    "travel;2.5;bus",
+                    "oops",
+                    "food;1.25;coffee"
+                ]
+            },
+            "result": "Total: 13.75 €\nfood: 11.25 €\ntravel: 2.50 €\nLargest: food 10.00 € (lunch)\nSkipped: 1"
+        },
+        {
+            "arguments": {
+                "lines": []
+            },
+            "result": "Total: 0.00 €\nLargest: (none)\nSkipped: 0"
+        }
+    ]
+}

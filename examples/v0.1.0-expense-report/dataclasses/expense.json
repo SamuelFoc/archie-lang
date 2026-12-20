@@ -1,0 +1,78 @@
+{
+    "id": "expense",
+    "name": "Expense",
+    "description": "One expense: what it was for and how much it cost.",
+    "fields": [
+        {
+            "name": "category",
+            "type": "String",
+            "description": "Lower-case category, e.g. food."
+        },
+        {
+            "name": "cents",
+            "type": "Integer",
+            "description": "Amount in cents; never negative."
+        },
+        {
+            "name": "note",
+            "type": "String",
+            "description": "Free text; may be empty."
+        }
+    ],
+    "factories": [
+        {
+            "name": "parse",
+            "parameters": [
+                {
+                    "name": "line",
+                    "type": "String"
+                }
+            ],
+            "returns": "Optional[expense]",
+            "description": "Parse \"category;amount;note\", e.g. \"food;12.50;lunch\". Trim spaces around each part and lower-case the category. The amount is a non-negative decimal number with at most two decimal places (\"12\", \"2.5\" and \"12.50\" are valid). Return None if the line does not have exactly three parts, the category is empty or the amount is invalid.",
+            "tests": [
+                {
+                    "name": "lunch",
+                    "arguments": {
+                        "line": "\"food;10.00;lunch\""
+                    },
+                    "expected": "Expense(category=\"food\", cents=1000, note=\"lunch\")",
+                    "receiver": ""
+                },
+                {
+                    "name": "one decimal",
+                    "arguments": {
+                        "line": "\" Travel ; 2.5 ; bus \""
+                    },
+                    "expected": "Expense(category=\"travel\", cents=250, note=\"bus\")",
+                    "receiver": ""
+                },
+                {
+                    "name": "malformed",
+                    "arguments": {
+                        "line": "\"oops\""
+                    },
+                    "expected": "None",
+                    "receiver": ""
+                },
+                {
+                    "name": "negative",
+                    "arguments": {
+                        "line": "\"food;-1;refund\""
+                    },
+                    "expected": "None",
+                    "receiver": ""
+                },
+                {
+                    "name": "too precise",
+                    "arguments": {
+                        "line": "\"food;1.234;x\""
+                    },
+                    "expected": "None",
+                    "receiver": ""
+                }
+            ]
+        }
+    ],
+    "methods": []
+}

@@ -100,6 +100,53 @@ describe("BuildPanel", () => {
     expect(onRun).toHaveBeenCalledWith({ prices: [{ cents: 5, currency: "EUR" }] });
   });
 
+  it("sends None for Optional arguments until a value is entered", async () => {
+    const user = userEvent.setup();
+    const onRun = vi.fn();
+    const optional: Build = {
+      ...build,
+      manifest: {
+        ...build.manifest,
+        entry_parameters: [
+          { name: "text", type: "Optional[String]" },
+          { name: "limit", type: "Optional[Integer]" },
+          { name: "report", type: "Optional[report]" },
+        ],
+        dataclasses: [
+          {
+            id: "report",
+            name: "Report",
+            fields: [
+              { name: "words", type: "Integer", description: "" },
+              { name: "longest", type: "Optional[String]", description: "" },
+            ],
+          },
+        ],
+      },
+    };
+    render(<BuildPanel build={optional} runResult={null} running={false} onRun={onRun} />);
+
+    expect(screen.getByLabelText("text is None")).toBeChecked();
+    const report = screen.getByLabelText("Argument report") as HTMLTextAreaElement;
+    expect(JSON.parse(report.value)).toEqual({ words: 0, longest: null });
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(onRun).toHaveBeenLastCalledWith({
+      text: null, limit: null, report: { words: 0, longest: null },
+    });
+
+    await user.type(screen.getByLabelText("Argument limit"), "3");
+    expect(screen.getByLabelText("limit is None")).not.toBeChecked();
+    await user.clear(report);
+    await user.type(report, "null");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(onRun).toHaveBeenLastCalledWith({ text: null, limit: 3, report: null });
+
+    await user.click(screen.getByLabelText("limit is None"));
+    await user.click(screen.getByLabelText("text is None"));
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(onRun).toHaveBeenLastCalledWith({ text: "", limit: null, report: null });
+  });
+
   it("shows diagnostics and run results", () => {
     render(
       <>

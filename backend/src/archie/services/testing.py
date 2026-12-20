@@ -178,6 +178,7 @@ def run_tests(
 
     stderr = ""
     if calls:
+        store.verify(build)
         run = runner.run(
             store.source_dir(build.manifest.id), calls, entry=TEST_ENTRY_FILE
         )

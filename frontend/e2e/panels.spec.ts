@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { addMethod } from "./helpers";
 
-test("output opens on validate/build; Run panel opens after a build", async ({ page }) => {
+test("output opens on validate/build; Problems, then Run panel after a build", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("New project name").fill("Panels");
   await page.getByRole("button", { name: "Create" }).click();
@@ -14,7 +14,10 @@ test("output opens on validate/build; Run panel opens after a build", async ({ p
 
   await page.getByRole("button", { name: "Validate" }).click();
   await expect(page.getByText("Validation failed.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Run panel" })).toHaveCount(0);
+  // Problems open the bottom panel's Problems tab; they open their item.
+  await expect(page.getByRole("tab", { name: /Problems/ })).toHaveAttribute("aria-selected", "true");
+  await page.getByLabel("Problems").getByRole("button", { name: /no responsibility|no description/i }).first().click();
+  await expect(page.getByLabel("Component name")).toHaveValue("Application");
 
   await page.getByLabel("Component responsibility").fill("Entry point.");
   await addMethod(page, "run", { returns: "String", behavior: 'Return the string "Hi".' });

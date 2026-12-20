@@ -2,6 +2,10 @@
 
 <builds root>/<build id>/manifest.json   build metadata
 <builds root>/<build id>/src/*.py        generated source
+<builds root>/<build id>/source.json     the project source it was built from
+
+Builds are immutable. Before a build is run, its files are checked against
+the hashes in the manifest (`verify`), so a damaged build is never executed.
 """
 
 import hashlib
@@ -22,6 +26,21 @@ _BUILD_ID = re.compile(r"^[0-9a-f]{32}$")
 
 class BuildNotFoundError(LookupError):
     pass
+
+
+class BuildCorruptedError(RuntimeError):
+    """Stored files no longer match the manifest's hashes."""
+
+    def __init__(self, build_id: str, files: list[str]) -> None:
+        super().__init__(
+            f"Build {build_id[:8]} is damaged ({', '.join(files)} changed or "
+            "missing): build again."
+        )
+        self.files = files
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 class BuildStatistics(BaseModel):
@@ -96,14 +115,16 @@ class BuildStore:
             raise BuildNotFoundError(build_id)
         return self.root / build_id
 
-    def create(self, files: dict[str, str], **manifest_fields) -> Build:
+    def create(
+        self, files: dict[str, str], source: str | None = None, **manifest_fields
+    ) -> Build:
+        """Store a build; `source` is the project source JSON it was built from."""
         manifest = BuildManifest(
             id=uuid.uuid4().hex,
             created_at=datetime.now(UTC),
             files=sorted(files),
             file_hashes={
-                name: hashlib.sha256(content.encode()).hexdigest()
-                for name, content in sorted(files.items())
+                name: _sha256(content) for name, content in sorted(files.items())
             },
             **manifest_fields,
         )
@@ -116,6 +137,8 @@ class BuildStore:
                 raise ValueError(f"Unsafe build file name: {name!r}")
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(content, encoding="utf-8")
+        if source is not None:
+            (path / "source.json").write_text(source, encoding="utf-8")
         # Written last: a build without a manifest is incomplete and ignored.
         (path / "manifest.json").write_text(
             manifest.model_dump_json(indent=2) + "\n", encoding="utf-8"
@@ -145,8 +168,41 @@ class BuildStore:
             )
         except FileNotFoundError:
             raise BuildNotFoundError(build_id) from None
-        sources = {
-            name: (path / "src" / name).read_text(encoding="utf-8")
-            for name in manifest.files
-        }
+        sources = {}
+        for name in manifest.files:
+            try:
+                sources[name] = (path / "src" / name).read_text(encoding="utf-8")
+            except OSError:
+                sources[name] = ""  # Reported by verify().
         return Build(manifest=manifest, sources=sources)
+
+    def source(self, build_id: str) -> str | None:
+        """The project source JSON of a build (None for builds before v0.1.0)."""
+        try:
+            return (self._path(build_id) / "source.json").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+
+    def verify(self, build: Build) -> None:
+        """Raise BuildCorruptedError unless every file on disk matches its hash
+        and no other files were added."""
+        src = self.source_dir(build.manifest.id)
+        expected = build.manifest.file_hashes
+        bad = []
+        for name in build.manifest.files:
+            try:
+                content = (src / name).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                bad.append(name)
+                continue
+            if expected and expected.get(name) != _sha256(content):
+                bad.append(name)
+        if src.is_dir():
+            present = {
+                p.relative_to(src).as_posix()
+                for p in src.rglob("*")
+                if p.is_file() and "__pycache__" not in p.parts
+            }
+            bad += sorted(present - set(build.manifest.files))
+        if bad:
+            raise BuildCorruptedError(build.manifest.id, bad)

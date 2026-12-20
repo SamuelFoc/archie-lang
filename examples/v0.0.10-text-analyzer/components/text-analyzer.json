@@ -1,0 +1,19 @@
+{
+    "id": "text-analyzer",
+    "name": "TextAnalyzer",
+    "description": "Compute facts about a text.",
+    "dependencies": [{"name": "wordCounter", "target": "word-counter"}],
+    "methods": [
+        {
+            "name": "analyze",
+            "parameters": [{"name": "text", "type": "String"}],
+            "returns": "text-report",
+            "description": "Return a TextReport: words counted by wordCounter; characters is the length of the text; sentences is the number of pieces between '.', '!' and '?' that contain a non-whitespace character; longestWord is the longest whitespace-separated word (the first one on a tie), or None if there are no words.",
+            "tests": [
+                {"name": "two sentences", "arguments": {"text": "\"Hi there. How are you?\""}, "expected": "TextReport(words=5, characters=22, sentences=2, longestWord=\"there.\")"},
+                {"name": "empty", "arguments": {"text": "\"\""}, "expected": "TextReport(words=0, characters=0, sentences=0, longestWord=None)"},
+                {"name": "spaces only", "arguments": {"text": "\"   \""}, "expected": "TextReport(words=0, characters=3, sentences=0, longestWord=None)"}
+            ]
+        }
+    ]
+}

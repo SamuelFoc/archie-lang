@@ -1,4 +1,6 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useRef } from "react";
+
+import { useFitHeight } from "./fitHeight";
 
 import type { Method, MethodTest, TestResult } from "./api/types";
 
@@ -10,6 +12,7 @@ export const resultKey = (owner: string, method: string, name: string) =>
 
 /** A neutral starting literal for a type, e.g. `""` for String. */
 export function emptyLiteral(type: string): string {
+  if (type.startsWith("Optional[")) return "None";
   if (type === "String") return '""';
   if (type === "Integer") return "0";
   if (type === "Float") return "0.0";
@@ -40,6 +43,35 @@ interface TestsProps {
 
 const width = (text: string, min = 2) => ({ width: `${Math.max(text.length, min) + 0.3}ch` });
 
+/** A literal: as wide as its text, wrapping (and growing) when it does not
+ * fit the line. Enter does not insert line breaks. */
+function LiteralInput({
+  value,
+  onValue,
+  ...props
+}: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & {
+  value: string;
+  onValue: (value: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useFitHeight(ref, value);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      className="code-input literal literal-input"
+      value={value}
+      style={{ width: `calc(${Math.max((value || String(props.placeholder ?? "")).length, 2) + 0.5}ch + 2px)` }}
+      spellCheck={false}
+      onChange={(e) => onValue(e.target.value.replace(/\n/g, " "))}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.preventDefault();
+      }}
+      {...props}
+    />
+  );
+}
+
 /** `test "name": method(param=literal) → expected` lines with results. */
 export function Tests({ ownerId, method, receiver, onChange }: TestsProps) {
   const results = useContext(TestResultsContext);
@@ -66,15 +98,12 @@ export function Tests({ ownerId, method, receiver, onChange }: TestsProps) {
             <span className="punct colon">":</span>
             {receiver && (
               <>
-                <input
+                <LiteralInput
                   aria-label="Test receiver"
-                  className="code-input literal"
                   value={test.receiver}
                   placeholder="Value(...)"
-                  style={width(test.receiver || "Value(...)")}
-                  spellCheck={false}
                   title="The value the method is called on"
-                  onChange={(e) => update(index, { ...test, receiver: e.target.value })}
+                  onValue={(receiver) => update(index, { ...test, receiver })}
                 />
                 <span className="punct">.</span>
               </>
@@ -88,17 +117,11 @@ export function Tests({ ownerId, method, receiver, onChange }: TestsProps) {
                   {i > 0 && <span className="punct comma">,</span>}
                   <span className="var-name">{p.name}</span>
                   <span className="punct">=</span>
-                  <input
+                  <LiteralInput
                     aria-label={`Test argument ${p.name}`}
-                    className="code-input literal"
                     value={value}
-                    style={width(value)}
-                    spellCheck={false}
-                    onChange={(e) =>
-                      update(index, {
-                        ...test,
-                        arguments: { ...test.arguments, [p.name]: e.target.value },
-                      })
+                    onValue={(v) =>
+                      update(index, { ...test, arguments: { ...test.arguments, [p.name]: v } })
                     }
                   />
                 </span>
@@ -109,13 +132,10 @@ export function Tests({ ownerId, method, receiver, onChange }: TestsProps) {
             {method.returns === "Void" ? (
               <span className="muted">succeeds</span>
             ) : (
-              <input
+              <LiteralInput
                 aria-label="Expected value"
-                className="code-input literal"
                 value={test.expected}
-                style={width(test.expected)}
-                spellCheck={false}
-                onChange={(e) => update(index, { ...test, expected: e.target.value })}
+                onValue={(expected) => update(index, { ...test, expected })}
               />
             )}
             {result && <TestOutcome result={result} />}

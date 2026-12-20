@@ -4,12 +4,112 @@ Resume point for future sessions. Update at the end of every milestone.
 
 ## Current status
 
-**Layer 9 — Declarative method testing (v0.0.9): implemented, awaiting user
-testing.** Layers 1–8 and plan part 2 are committed and pushed (up to
-`a1a70f5`). Next: Layer 10 (richer types). Open proposals (not built):
-one-line `instance x: Iface = C(...)`; per-dependency bindings; interface
-contract tests; stateful call sequences in tests. Do not start until the
-user asks.
+**Layer 11 — MVP stabilization (v0.1.0): implemented, awaiting user
+testing.** Layer 9 is committed (`d0a1f62`, not pushed); Layers 10 and 11
+are not committed. Part 1 of the roadmap is complete; next:
+[implementation-plan-2.md](implementation-plan-2.md), Layer 12. Open
+proposals (not built): tests of unreachable components (e.g. EuroFormatter
+in the testing build of v0.1.0-expense-report is skipped); default values /
+omittable parameters; `T?`; factories returning `List[Self]`; one-line
+`instance x: Iface = C(...)`; per-dependency bindings; interface contract
+tests; stateful call sequences in tests; narrower cache keys (every
+method's context includes every dataclass). Do not start until the user
+asks.
+
+## Layer 11 — done
+
+Decisions (user approved the defaults): a second build of a project is
+rejected with 409 (the IDE follows the running one); builds store their
+source; Compose included with a Docker-socket warning.
+
+Reliability:
+- `JobManager` holds one build slot per project (`BuildInProgressError` →
+  409 `{detail, job_id}`; sync builds use `jobs.exclusive`).
+- `BuildStore.create(files, source=…)` writes `source.json`;
+  `GET /builds/{id}/source`; `BuildStore.verify(build)` (changed, missing or
+  added files → `BuildCorruptedError` → 409) before `run` and `run_tests`.
+- OpenAI errors: timeouts, truncation, content filter, permission, bad
+  request; `redact()` removes the key (and `sk-…`/Bearer tokens) from
+  provider errors. Tests search job events, responses and every stored file
+  for an injected key.
+- Docker tests for memory, process and output limits.
+- `docs/architecture.md`: pipeline, trust boundaries, sandbox, concurrency,
+  limitations.
+
+IDE:
+- Problems: clickable diagnostics (open the item, scroll to the method),
+  Problems tab in the bottom panel (opens on failed validation/build; the
+  sidebar shows a count link), ✕/! markers in the tree.
+- Quick open (⌘P / Ctrl+P, toolbar Search): fuzzy search over items and
+  methods (`references.ts`: `search`, `matchScore`).
+- "Used by" under every editor (`usedBy`: dependents, implementers,
+  bindings, instances, type uses incl. nested types).
+- Unsaved markers per item (`changedItems` vs the saved source; aria
+  "Modified" — not "Unsaved…", which would match "Save" in tests).
+- Build history entries show date, provider, statistics and composition;
+  "N items changed since this build" from the build's stored source.
+- Build console: failed methods open their component; copy buttons.
+- Methods: move up/down, duplicate (hover toolbar); deleting a method with
+  tests asks first. Entry method follows moves.
+- Offline banner with Retry; "Loading project…".
+
+Developer experience: `./dev.sh` (both servers, ports via
+`ARCHIE_BACKEND_PORT`/`ARCHIE_FRONTEND_PORT`, bash 3.2 compatible),
+`compose.yaml` + `docker/backend.Dockerfile` (repo mounted at the same
+path, since sandbox mounts are resolved by the host daemon), README quick
+start, test table and troubleshooting; `.env.example` gains `ARCHIE_CACHE`
+and ports.
+
+E2E: `e2e/workflow.spec.ts` automates the roadmap's 12 steps with the Demo
+provider (incl. save/reload, quick open, used by, incremental "1 generated ·
+1 cached"). The opt-in real-provider test now also runs each LLM example's
+tests.
+
+Example `v0.1.0-expense-report` (LLM; also in `workspace/`): `Expense.parse
+→ Optional[Expense]`, `ExpenseSummary` with `Map[String, Integer]` and
+`Optional[Expense]`, interface `MoneyFormatter` (Euro in default, Plain in
+`testing`), 14 tests. `test_expense_example.py` checks it with a reference
+implementation in Docker.
+
+Verification (2026-12-20): backend 346 pytest tests pass; ruff check and
+format check clean; frontend typecheck, 67 Vitest and 17 Playwright tests
+pass; production build OK. `./dev.sh` verified (start, and stopping both
+when one exits; Vite refuses a second dev server of the same checkout while
+another runs). Compose verified on spare ports: backend, proxy and a
+sandboxed run through the host socket. Not verified with real OpenAI.
+
+## Layer 10 — done
+
+Lists of dataclasses and nested collections already existed (Layers 5–7),
+so the layer adds `Optional[T]` and the TextAnalyzer demonstration.
+Decisions (user approved): `Optional[T]` syntax; Optional means "may be
+None", not "may be omitted"; factories may return `Optional[Self]`.
+
+- Types: `OptionalOf`; `breaks_containment` (List, Map, Optional) replaces
+  `is_list` for dataclass cycles; `is_collection` for in-place mutation
+  checks. Errors for `Optional[Void]` and nested Optional.
+- Literals: `None` only for Optional types. Validation: factory return
+  `X` or `Optional[X]`; tests check Optional expectations.
+- Python target: `T | None`; generated `decode`/`conforms` handle
+  `T | None` (`optional_item`); `python_literal` renders `None`. Run
+  boundary (`check_arguments`) accepts `null` only for Optional. Prompt v8.
+- IDE: Optional[...] in type pickers; new tests prefill `None`; Run panel
+  "None" toggle for Optional scalars, `null` in JSON templates for Optional
+  fields.
+- Cache: changing any dataclass changes the keys of methods whose context
+  includes it (all dataclasses are in every context: conservative).
+
+Example `v0.0.10-text-analyzer` (LLM; also in `workspace/`): WordCounter,
+TextAnalyzer → TextReport (`longestWord: Optional[String]`),
+ReportFormatter, Application. A reference implementation in
+`test_optional.py` passes its 8 tests and `expected.json` runs in Docker.
+
+Verification (2026-12-19): backend 324 pytest tests pass (Docker: null in
+and out, nested Optional dataclasses, None results for required types
+rejected, tests expecting None); ruff check and format check clean;
+frontend typecheck, 51 Vitest and 16 Playwright tests pass (Layer 10 e2e:
+Optional field and parameter, tests with None, null run input and result);
+production build OK. Not verified with real OpenAI.
 
 ## Layer 9 — done
 

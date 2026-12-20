@@ -1,6 +1,7 @@
 """Python-style literal values (initial values of component state).
 
-Only literals are allowed: numbers, strings, True/False, lists [...], maps
+Only literals are allowed: numbers, strings, True/False, None (for Optional
+types), lists [...], maps
 {"key": ...} with string keys, and dataclass values built from literals with
 keyword arguments, e.g. `Cart(items=[], total=0.0)`. Calls to anything else,
 names, operators and other expressions are rejected: Archie has no
@@ -17,6 +18,7 @@ from typing import Any
 from archie.core.models import Dataclass
 from archie.core.types import ListOf
 from archie.core.types import MapOf
+from archie.core.types import OptionalOf
 from archie.core.types import parse
 
 
@@ -48,6 +50,14 @@ def check_literal(text: str, type_ref: str, dataclasses: list[Dataclass]) -> Any
 def _check(node: ast.expr, expr, by_id: dict[str, Dataclass], label: str) -> Any:
     def fail(message: str) -> LiteralError:
         return LiteralError(message)
+
+    if isinstance(expr, OptionalOf):
+        if isinstance(node, ast.Constant) and node.value is None:
+            return None
+        return _check(node, expr.item, by_id, label)
+
+    if isinstance(node, ast.Constant) and node.value is None:
+        raise fail(f"None is allowed only for Optional types, not {label}")
 
     if isinstance(expr, ListOf):
         if not isinstance(node, ast.List):

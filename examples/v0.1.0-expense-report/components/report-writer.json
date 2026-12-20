@@ -1,0 +1,43 @@
+{
+    "id": "report-writer",
+    "name": "ReportWriter",
+    "description": "Write an expense summary as a text report.",
+    "implements": [],
+    "dependencies": [
+        {
+            "name": "formatter",
+            "target": "money-formatter"
+        }
+    ],
+    "methods": [
+        {
+            "name": "write",
+            "parameters": [
+                {
+                    "name": "summary",
+                    "type": "expense-summary"
+                }
+            ],
+            "returns": "String",
+            "description": "Return lines separated by \"\\n\": \"Total: T\", then \"category: C\" for each category in alphabetical order, then \"Largest: category A (note)\" (or \"Largest: (none)\"), then \"Skipped: N\". Format every amount with formatter.format.",
+            "tests": [
+                {
+                    "name": "report",
+                    "arguments": {
+                        "summary": "ExpenseSummary(total=1375, byCategory={\"food\": 1125, \"travel\": 250}, largest=Expense(category=\"food\", cents=1000, note=\"lunch\"), skipped=1)"
+                    },
+                    "expected": "\"Total: 1375\\nfood: 1125\\ntravel: 250\\nLargest: food 1000 (lunch)\\nSkipped: 1\"",
+                    "receiver": ""
+                },
+                {
+                    "name": "empty",
+                    "arguments": {
+                        "summary": "ExpenseSummary(total=0, byCategory={}, largest=None, skipped=0)"
+                    },
+                    "expected": "\"Total: 0\\nLargest: (none)\\nSkipped: 0\"",
+                    "receiver": ""
+                }
+            ]
+        }
+    ]
+}

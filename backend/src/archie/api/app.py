@@ -9,6 +9,7 @@ from typing import Literal
 from fastapi import FastAPI
 from fastapi import Header
 from fastapi import HTTPException
+from fastapi.responses import JSONResponse
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from pydantic import ConfigDict
@@ -16,6 +17,7 @@ from pydantic import Field
 
 from archie import config
 from archie.compiler.builds import Build
+from archie.compiler.builds import BuildCorruptedError
 from archie.compiler.builds import BuildManifest
 from archie.compiler.builds import BuildNotFoundError
 from archie.compiler.builds import BuildStore
@@ -34,6 +36,7 @@ from archie.runtime.docker import DockerRunner
 from archie.runtime.docker import RunResult
 from archie.services import builds as build_service
 from archie.services import testing
+from archie.services.jobs import BuildInProgressError
 from archie.services.jobs import Job
 from archie.services.jobs import JobManager
 from archie.services.testing import TestReport
@@ -181,7 +184,18 @@ def create_app(
             image=settings.runtime_image, timeout_seconds=settings.run_timeout
         )
 
-    app = FastAPI(title="Archie", version="0.0.8")
+    app = FastAPI(title="Archie", version="0.1.0")
+
+    @app.exception_handler(BuildInProgressError)
+    def build_in_progress(request, exc: BuildInProgressError) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc), "job_id": exc.job_id},
+        )
+
+    @app.exception_handler(BuildCorruptedError)
+    def build_corrupted(request, exc: BuildCorruptedError) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     def load(project_id: str) -> Project:
         try:
@@ -363,14 +377,16 @@ def create_app(
         provider = select_provider(body)
         regenerate = bool(body and body.regenerate)
         composition = body.composition if body else "default"
-        return run_build(
-            project_id,
-            load(project_id),
-            provider,
-            lambda e, d: None,
-            regenerate,
-            composition,
-        )
+        project = load(project_id)
+        with jobs.exclusive(project_id):
+            return run_build(
+                project_id,
+                project,
+                provider,
+                lambda e, d: None,
+                regenerate,
+                composition,
+            )
 
     @app.post("/projects/{project_id}/builds", status_code=202)
     def start_build(project_id: str, body: BuildIn | None = None) -> JobOut:
@@ -451,6 +467,15 @@ def create_app(
     @app.get("/builds/{build_id}")
     def get_build(build_id: str) -> Build:
         return load_build(build_id)
+
+    @app.get("/builds/{build_id}/source")
+    def get_build_source(build_id: str) -> Project:
+        """The project source this build was compiled from (immutable)."""
+        load_build(build_id)
+        source = store.source(build_id)
+        if source is None:
+            raise HTTPException(404, "This build has no stored source.")
+        return Project.model_validate_json(source)
 
     @app.post("/builds/{build_id}/run")
     def run_build_endpoint(build_id: str, body: RunIn) -> RunResult:

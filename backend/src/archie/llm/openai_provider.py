@@ -1,5 +1,6 @@
 """OpenAI implementation provider (Responses API, structured output)."""
 
+import re
 from collections.abc import Callable
 
 from pydantic import BaseModel
@@ -46,6 +47,7 @@ class OpenAIImplementationProvider:
         """reasoning_effort None means the model's default."""
         self.model = model
         self.reasoning_effort = reasoning_effort
+        self._secrets = [api_key] if api_key else []
         if complete is None:
             from openai import OpenAI
 
@@ -88,18 +90,37 @@ class OpenAIImplementationProvider:
             result = self._complete(
                 INSTRUCTIONS, build_input(request), self.reasoning_effort
             )
-        except ProviderError:
-            raise
-        except openai.APIError as exc:
-            raise ProviderError(_describe(exc)) from exc
+        except ProviderError as exc:
+            raise ProviderError(redact(str(exc), self._secrets)) from exc
+        except openai.OpenAIError as exc:
+            raise ProviderError(redact(_describe(exc), self._secrets)) from exc
         if result.problem:
             raise UnsupportedBehaviorError(result.problem)
         return Implementation(body=result.body, imports=result.imports)
 
 
+_KEY_LIKE = re.compile(r"\b(sk-[A-Za-z0-9_-]{6,}|Bearer\s+\S+)")
+
+
+def redact(text: str, secrets: list[str]) -> str:
+    """Remove API keys from text that may reach logs, events or the browser."""
+    for secret in secrets:
+        if len(secret) >= 6:
+            text = text.replace(secret, "[redacted]")
+    return _KEY_LIKE.sub("[redacted]", text)
+
+
 def _describe(exc: Exception) -> str:
     import openai
 
+    if isinstance(exc, openai.APITimeoutError):
+        return "The OpenAI API did not answer in time; try again."
+    if isinstance(exc, openai.LengthFinishReasonError):
+        return "The model's answer was cut off (output limit reached)."
+    if isinstance(exc, openai.ContentFilterFinishReasonError):
+        return "The model refused to answer (content filter)."
+    if isinstance(exc, openai.PermissionDeniedError):
+        return "The API key may not use this model or project."
     if isinstance(exc, openai.AuthenticationError):
         return "Authentication failed; check OPENAI_API_KEY."
     if isinstance(exc, openai.RateLimitError):
@@ -108,5 +129,10 @@ def _describe(exc: Exception) -> str:
         return "Model not found; check ARCHIE_OPENAI_MODEL."
     if isinstance(exc, openai.APIConnectionError):
         return "Could not connect to the OpenAI API."
+    if isinstance(exc, openai.BadRequestError):
+        return (
+            "OpenAI rejected the request (does the model support structured "
+            f"outputs?): {exc}"
+        )
     status = getattr(exc, "status_code", None)
     return f"OpenAI API error{f' ({status})' if status else ''}: {exc}"

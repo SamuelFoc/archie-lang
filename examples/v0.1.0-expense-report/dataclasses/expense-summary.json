@@ -1,0 +1,29 @@
+{
+    "id": "expense-summary",
+    "name": "ExpenseSummary",
+    "description": "Totals of a list of expenses.",
+    "fields": [
+        {
+            "name": "total",
+            "type": "Integer",
+            "description": "Sum of all valid expenses in cents."
+        },
+        {
+            "name": "byCategory",
+            "type": "Map[String, Integer]",
+            "description": "Total cents per category."
+        },
+        {
+            "name": "largest",
+            "type": "Optional[expense]",
+            "description": "The most expensive expense (the first one on a tie); None without expenses."
+        },
+        {
+            "name": "skipped",
+            "type": "Integer",
+            "description": "Number of lines that could not be parsed."
+        }
+    ],
+    "factories": [],
+    "methods": []
+}

@@ -44,6 +44,43 @@ interface ProjectTreeProps {
   onCreateDataclass: (name: string, folder: string) => void;
   onCreateInterface?: (name: string, folder: string) => void;
   onCreateComposition?: (name: string) => void;
+  /** Worst diagnostic severity per item (last validation or build). */
+  problems?: Map<string, "error" | "warning">;
+  /** Items with unsaved changes. */
+  changed?: Set<string>;
+}
+
+/** Problem and unsaved markers after an item's name. */
+function Markers({
+  id,
+  problems,
+  changed,
+}: {
+  id: string;
+  problems: Map<string, "error" | "warning">;
+  changed: Set<string>;
+}) {
+  const severity = problems.get(id);
+  if (!severity && !changed.has(id)) return null;
+  return (
+    <span className="markers">
+      {severity && (
+        <span
+          className={`problem-marker ${severity}`}
+          role="img"
+          aria-label={severity === "error" ? "Has errors" : "Has warnings"}
+          title={severity === "error" ? "Has errors" : "Has warnings"}
+        >
+          {severity === "error" ? "✕" : "!"}
+        </span>
+      )}
+      {changed.has(id) && (
+        <span className="unsaved-dot" role="img" aria-label="Modified" title="Unsaved changes">
+          ●
+        </span>
+      )}
+    </span>
+  );
 }
 
 type CreateKind = Kind | "folder" | "composition";
@@ -67,6 +104,8 @@ export function ProjectTree({
   onCreateDataclass,
   onCreateInterface,
   onCreateComposition,
+  problems = new Map(),
+  changed = new Set(),
 }: ProjectTreeProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -126,6 +165,7 @@ export function ProjectTree({
           {MARK[item.kind]}
         </span>
         <span className="tree-name">{item.name || <em>(unnamed)</em>}</span>
+        <Markers id={item.id} problems={problems} changed={changed} />
         {item.id === project.root_component ? (
           <span className="badge">root</span>
         ) : (
@@ -276,6 +316,7 @@ export function ProjectTree({
                   <span className="tree-name">
                     {name === "default" ? "Composition" : `Composition ${name}`}
                   </span>
+                  <Markers id={id} problems={problems} changed={changed} />
                   {count > 0 && <span className="badge">{count}</span>}
                 </button>
               </li>

@@ -153,3 +153,38 @@ def test_docker_timeout(tmp_path, docker_runner):
         checked=False,
     )
     assert docker_runner.run(src, {}).status == "timeout"
+
+
+# --- Layer 11: resource limits ---------------------------------------------
+
+
+def _unchecked(tmp_path, body, imports=()):
+    project = make_project([HELLO_RUN])
+    provider = FixedProvider(body + "\nreturn 'x'", list(imports))
+    return write_build(tmp_path, project, provider, checked=False)
+
+
+def test_docker_memory_limit(tmp_path, docker_runner):
+    src = _unchecked(tmp_path, "data = bytearray(512 * 1024 * 1024)\ndata[-1] = 1")
+    result = docker_runner.run(src, {})
+    assert result.status == "error", result
+    assert "MemoryError" in (result.error or "") or "out of memory" in result.error
+
+
+def test_docker_process_limit(tmp_path, docker_runner):
+    body = (
+        "children = []\n"
+        "for _ in range(200):\n"
+        "    children.append(subprocess.Popen(['sleep', '5']))"
+    )
+    result = docker_runner.run(_unchecked(tmp_path, body, ["subprocess"]), {})
+    assert result.status == "error", result
+    assert "Resource temporarily unavailable" in result.error or "Errno" in result.error
+
+
+def test_docker_output_is_capped(tmp_path, docker_runner):
+    src = _unchecked(tmp_path, "print('x' * (2 * 1024 * 1024))")
+    result = docker_runner.run(src, {})
+    assert result.status == "success", result
+    assert len(result.stdout) < 70 * 1024
+    assert result.stdout.endswith("output truncated")

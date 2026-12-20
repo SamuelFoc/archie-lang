@@ -6,11 +6,13 @@ behavior; implementations are generated build artifacts.
 
 - Language specification: [docs/language-spec.md](docs/language-spec.md)
 - Roadmap: [docs/implementation-plan.md](docs/implementation-plan.md)
-- Status: [docs/progress.md](docs/progress.md) — currently **v0.0.9 (Layer 9)**, with declarative tests and incremental compilation:
-  compose programs from components (with state, settings and interfaces),
-  immutable dataclasses and a composition that wires implementations, in the
-  browser IDE, compile method implementations with an LLM (OpenAI) or the offline
-  Demo provider, and run them in an isolated Docker container.
+- Status: [docs/progress.md](docs/progress.md) — **v0.1.0, the MVP**: define
+  components (with state, settings and interfaces), immutable dataclasses,
+  compositions and declarative tests in the browser IDE; compile method
+  implementations with an LLM (OpenAI) or the offline Demo provider,
+  incrementally; run programs and tests in an isolated Docker sandbox.
+- Architecture, trust boundaries and limitations: [docs/architecture.md](docs/architecture.md)
+- Examples, one per version: [examples/README.md](examples/README.md)
 
 ## Requirements
 
@@ -19,51 +21,88 @@ behavior; implementations are generated build artifacts.
 - Docker (Docker Desktop on macOS), running, to execute programs. The runtime
   image `python:3.13-slim` is pulled on first run.
 
-## Start Archie locally
+## Quick start
+
+```sh
+cp .env.example .env    # optional: add an OpenAI key (see below)
+./dev.sh                # installs dependencies, starts backend + frontend
+```
+
+Open http://localhost:5173 and create a project, or open an example: copy it
+into the workspace first, e.g. `cp -R examples/v0.1.0-expense-report workspace/`,
+then pick it from the project menu. Ctrl+C stops
+both servers. Ports: `ARCHIE_BACKEND_PORT` and `ARCHIE_FRONTEND_PORT`.
+
+Without a key, the offline Demo provider is used: it implements only a few
+fixed phrases (see below), enough for the simple examples.
+
+### Manual start
 
 Two terminals, from the repository root.
 
-Backend (FastAPI on http://127.0.0.1:8000):
-
 ```sh
-cd backend
-uv sync
-uv run uvicorn archie.api.app:create_app --factory --reload
+cd backend && uv sync
+uv run uvicorn archie.api.app:create_app --factory --reload   # http://127.0.0.1:8000
 ```
 
-Frontend (Vite on http://localhost:5173):
-
 ```sh
-cd frontend
-npm install
-npm run dev
+cd frontend && npm install
+npm run dev                                                   # http://localhost:5173
 ```
 
-Open http://localhost:5173. The dev server proxies `/api/*` to the backend.
-Projects are stored as JSON in `workspace/` (override with `ARCHIE_WORKSPACE`;
-see [.env.example](.env.example)). API docs: http://127.0.0.1:8000/docs.
+The dev server proxies `/api/*` to the backend. Projects are stored as JSON
+in `workspace/` (override with `ARCHIE_WORKSPACE`; all settings are in
+[.env.example](.env.example)). API docs: http://127.0.0.1:8000/docs.
 
 > If your shell sets `UV_FROZEN=1`, that is fine: `backend/uv.lock` is committed.
 
-## Tests and checks
+### Docker Compose (optional)
 
 ```sh
-# Backend: storage, API, compiler and runtime tests, lint, format
-# (Docker tests are skipped when Docker is not running)
-cd backend
-uv run pytest
-uv run ruff check . && uv run ruff format --check .
-
-# Frontend: type check, component tests, production build
-cd frontend
-npm run typecheck
-npm test
-npm run build
-
-# Browser end-to-end tests (starts its own backend + frontend, temp workspace)
-npx playwright install chromium   # first time only
-npm run test:e2e
+docker compose up --build
 ```
+
+The backend container starts sandbox containers through the host's Docker
+socket (`/var/run/docker.sock`). **Access to that socket is equivalent to
+root access on the host**: use Compose only on your own machine. Generated
+programs run in the same restricted sandbox either way. `./dev.sh` is the
+recommended way to start Archie.
+
+### IDE shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘S / Ctrl+S | Save |
+| ⌘P / Ctrl+P | Quick open: components, dataclasses, interfaces, compositions, methods |
+| ⌘/Ctrl+click a dependency | Open it |
+
+## Tests and checks
+
+| What | Command (from the directory) |
+| --- | --- |
+| Backend tests (Docker tests skip if Docker is not running) | `backend`: `uv run pytest` |
+| Backend lint and format | `backend`: `uv run ruff check . && uv run ruff format --check .` |
+| Frontend type check | `frontend`: `npm run typecheck` |
+| Frontend component tests | `frontend`: `npm test` |
+| Frontend production build | `frontend`: `npm run build` |
+| Browser end-to-end tests (own backend, temp workspace, Demo provider) | `frontend`: `npx playwright install chromium` once, then `npm run test:e2e` |
+| Generated API types up to date | `frontend`: `npm run check:api` |
+| Real OpenAI smoke test (paid; optional) | `backend`: `ARCHIE_LLM_SMOKE_TEST=1 uv run --env-file ../.env pytest tests/test_llm.py tests/test_examples.py` |
+
+Automated tests never call a paid API. The smoke test builds every LLM
+example with your key, checks its `expected.json` runs and runs its tests.
+
+## Troubleshooting
+
+- **"Cannot reach the Archie backend"**: start it (`./dev.sh`), then Retry.
+- **Run says "Runtime unavailable"**: start Docker (Docker Desktop on macOS).
+- **Only the Demo provider is offered**: set `OPENAI_API_KEY` and
+  `ARCHIE_OPENAI_MODEL` in `.env`, then restart the backend.
+- **"Build … is damaged"**: a stored build changed on disk; build again.
+- **"A build of … is already running"**: one build per project at a time;
+  the IDE follows the running build.
+- **Port in use**: `ARCHIE_BACKEND_PORT=8001 ARCHIE_FRONTEND_PORT=5174 ./dev.sh`.
+- **Stale cache**: `workspace/.cache` can be deleted at any time.
 
 ## LLM provider (OpenAI)
 
@@ -80,13 +119,8 @@ Restart the backend. The toolbar then offers a provider selector
 defaults in [.env.example](.env.example); the same `.env` is read by the
 backend and the Vite dev server, and relative paths are relative to the
 repository root. The key stays in the backend: it is never sent to the
-browser or to generated programs. Automated tests never call the API; an
-opt-in smoke test exists:
-
-```sh
-cd backend
-ARCHIE_LLM_SMOKE_TEST=1 uv run --env-file ../.env pytest tests/test_llm.py
-```
+browser or to generated programs, and it is removed from provider error
+messages. Automated tests never call the API (see the smoke test above).
 
 ## Demo provider
 
@@ -126,6 +160,7 @@ backend/tests/              pytest
 frontend/src/               React + TypeScript IDE
 frontend/src/api/           generated schema, typed client
 frontend/e2e/               Playwright tests
-examples/                   one example per version, e.g. v0.0.5-money (see examples/README.md)
+examples/                   one example per version, e.g. v0.1.0-expense-report (see examples/README.md)
+dev.sh, compose.yaml        start Archie locally (compose: optional)
 workspace/                  projects created in the IDE, builds in workspace/.builds (git-ignored)
 ```

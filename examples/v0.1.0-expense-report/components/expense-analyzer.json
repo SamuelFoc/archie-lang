@@ -1,0 +1,38 @@
+{
+    "id": "expense-analyzer",
+    "name": "ExpenseAnalyzer",
+    "description": "Summarize expense lines.",
+    "implements": [],
+    "dependencies": [],
+    "methods": [
+        {
+            "name": "summarize",
+            "parameters": [
+                {
+                    "name": "lines",
+                    "type": "List[String]"
+                }
+            ],
+            "returns": "expense-summary",
+            "description": "Parse every line with Expense.parse and return an ExpenseSummary: the total and the totals per category of the parsed expenses, the largest expense, and how many lines were skipped because they could not be parsed.",
+            "tests": [
+                {
+                    "name": "mixed",
+                    "arguments": {
+                        "lines": "[\"food;10.00;lunch\", \"travel;2.5;bus\", \"oops\", \"food;1.25;coffee\"]"
+                    },
+                    "expected": "ExpenseSummary(total=1375, byCategory={\"food\": 1125, \"travel\": 250}, largest=Expense(category=\"food\", cents=1000, note=\"lunch\"), skipped=1)",
+                    "receiver": ""
+                },
+                {
+                    "name": "empty",
+                    "arguments": {
+                        "lines": "[]"
+                    },
+                    "expected": "ExpenseSummary(total=0, byCategory={}, largest=None, skipped=0)",
+                    "receiver": ""
+                }
+            ]
+        }
+    ]
+}

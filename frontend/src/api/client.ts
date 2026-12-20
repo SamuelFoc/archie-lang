@@ -4,6 +4,7 @@ import type {
   Graph,
   Job,
   JobEvent,
+  Project,
   ProjectInput,
   Providers,
   ProjectResponse,
@@ -20,8 +21,16 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public readonly details: string[] = [],
+    /** HTTP status; 0 when the backend could not be reached. */
+    public readonly status = 0,
+    /** 409 for a project that is already building: the running job. */
+    public readonly jobId: string | null = null,
   ) {
     super(message);
+  }
+
+  get offline(): boolean {
+    return this.status === 0;
   }
 }
 
@@ -48,13 +57,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     let details: string[] = [];
+    let jobId: string | null = null;
     try {
-      const body = (await response.json()) as { detail?: unknown };
+      const body = (await response.json()) as { detail?: unknown; job_id?: unknown };
       details = describeIssues(body.detail);
+      if (typeof body.job_id === "string") jobId = body.job_id;
     } catch {
       // Non-JSON error body.
     }
-    throw new ApiError(`Request failed (${response.status})`, details);
+    const message =
+      response.status === 409 && details[0] ? details[0] : `Request failed (${response.status})`;
+    throw new ApiError(message, response.status === 409 ? [] : details, response.status, jobId);
   }
   return (await response.json()) as T;
 }
@@ -105,6 +118,7 @@ export const api = {
       method: "POST",
     }),
   getBuild: (id: string) => request<Build>(`/builds/${encodeURIComponent(id)}`),
+  getBuildSource: (id: string) => request<Project>(`/builds/${encodeURIComponent(id)}/source`),
   runBuild: (id: string, args: Record<string, unknown>) =>
     request<RunResult>(`/builds/${encodeURIComponent(id)}/run`, {
       method: "POST",

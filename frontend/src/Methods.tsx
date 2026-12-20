@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import type { Dataclass, Method, Parameter, StateUse } from "./api/types";
 import { draftBlur } from "./AddLine";
+import { useFitHeight } from "./fitHeight";
 import { Tests, newTest } from "./Tests";
 import { SuggestInput } from "./ComponentPicker";
 import type { SuggestOption } from "./ComponentPicker";
@@ -16,6 +17,12 @@ const KIND = {
 
 function replaceAt<T>(items: T[], index: number, item: T): T[] {
   return items.map((existing, i) => (i === index ? item : existing));
+}
+
+function swap<T>(items: T[], a: number, b: number): T[] {
+  const copy = [...items];
+  [copy[a], copy[b]] = [copy[b] as T, copy[a] as T];
+  return copy;
 }
 
 function removeAt<T>(items: T[], index: number): T[] {
@@ -42,12 +49,7 @@ export function focusLater(root: HTMLElement | null, selector: string) {
 /** A textarea that grows with its content. */
 export function AutoTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [props.value]);
+  useFitHeight(ref, props.value);
   return <textarea ref={ref} rows={1} {...props} />;
 }
 
@@ -184,7 +186,27 @@ export function Methods({
           stateNames={stateNames}
           {...(onMakeEntry ? { onMakeEntry: () => onMakeEntry(method.name) } : {})}
           onChange={(m) => onChange(replaceAt(methods, index, m))}
-          onDelete={() => onChange(removeAt(methods, index))}
+          onDelete={() => {
+            const tests = method.tests.length;
+            if (
+              tests > 0 &&
+              !window.confirm(`Delete ${method.name} and its ${tests} test${tests === 1 ? "" : "s"}?`)
+            ) {
+              return;
+            }
+            onChange(removeAt(methods, index));
+          }}
+          {...(index > 0 ? { onMoveUp: () => onChange(swap(methods, index, index - 1)) } : {})}
+          {...(index < methods.length - 1
+            ? { onMoveDown: () => onChange(swap(methods, index, index + 1)) }
+            : {})}
+          onDuplicate={() => {
+            const names = new Set(methods.map((m) => m.name));
+            let name = `${method.name}Copy`;
+            for (let n = 2; names.has(name); n++) name = `${method.name}Copy${n}`;
+            onChange([...methods.slice(0, index + 1), { ...method, name }, ...methods.slice(index + 1)]);
+            focusLater(sectionRef.current, `[data-method="${index + 1}"] [aria-label="${k.title} name"]`);
+          }}
         />
       ))}
       {adding && (
@@ -220,6 +242,9 @@ interface MethodEditorProps {
   onMakeEntry?: () => void;
   onChange: (method: Method) => void;
   onDelete: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onDuplicate: () => void;
 }
 
 function MethodEditor({
@@ -236,6 +261,9 @@ function MethodEditor({
   onMakeEntry,
   onChange,
   onDelete,
+  onMoveUp,
+  onMoveDown,
+  onDuplicate,
 }: MethodEditorProps) {
   const title = KIND[kind].title;
   const rowRef = useRef<HTMLElement>(null);
@@ -385,6 +413,37 @@ function MethodEditor({
             ▶
           </button>
         )}
+        <span className="method-tools">
+          <button
+            type="button"
+            className="icon"
+            aria-label={`Move ${method.name} up`}
+            title="Move up"
+            disabled={!onMoveUp}
+            onClick={onMoveUp}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className="icon"
+            aria-label={`Move ${method.name} down`}
+            title="Move down"
+            disabled={!onMoveDown}
+            onClick={onMoveDown}
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            className="icon"
+            aria-label={`Duplicate ${method.name}`}
+            title={`Duplicate ${kind}`}
+            onClick={onDuplicate}
+          >
+            ⧉
+          </button>
+        </span>
         <button
           type="button"
           className="icon danger"

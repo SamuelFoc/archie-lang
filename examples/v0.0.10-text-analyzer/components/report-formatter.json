@@ -1,0 +1,17 @@
+{
+    "id": "report-formatter",
+    "name": "ReportFormatter",
+    "description": "Describe a TextReport in one line.",
+    "methods": [
+        {
+            "name": "format",
+            "parameters": [{"name": "report", "type": "text-report"}],
+            "returns": "String",
+            "description": "Return \"Words: W, characters: C, sentences: S, longest word: L\", where L is the longest word, or \"(none)\" when there is none.",
+            "tests": [
+                {"name": "with a word", "arguments": {"report": "TextReport(words=1, characters=2, sentences=1, longestWord=\"Hi\")"}, "expected": "\"Words: 1, characters: 2, sentences: 1, longest word: Hi\""},
+                {"name": "without words", "arguments": {"report": "TextReport(words=0, characters=0, sentences=0, longestWord=None)"}, "expected": "\"Words: 0, characters: 0, sentences: 0, longest word: (none)\""}
+            ]
+        }
+    ]
+}

@@ -9,7 +9,7 @@ from archie.core.models import Dataclass
 from archie.core.models import Method
 from archie.core.types import display
 
-PROMPT_VERSION = "7"
+PROMPT_VERSION = "8"
 
 PYTHON_TYPES = {
     "String": "str",
@@ -47,6 +47,9 @@ Rules:
   delays, eval/exec, getattr/setattr or dunder attributes.
 - Return a value of exactly the declared return type (Boolean is not
   Integer; return float for Float). For Void, return nothing.
+- Optional[T] (Python `T | None`) means the value may be missing: return
+  None for "no value" only when the specification allows it, and check
+  Optional parameters and fields for None before using them.
 - Follow the behavior specification precisely, including edge cases it
   mentions. Do not invent behavior that contradicts it.
 - Examples (tests) listed for the method must pass. Implement the general
@@ -144,7 +147,8 @@ def build_input(request: ImplementationRequest) -> str:
         f"Target language: Python 3.13 (prompt version {PROMPT_VERSION})",
         "Archie types map to Python as: "
         + ", ".join(f"{k} -> {v}" for k, v in PYTHON_TYPES.items())
-        + ", List[T] -> list[T], dataclasses -> frozen Python dataclasses",
+        + ", List[T] -> list[T], Map[String, V] -> dict[str, V]"
+        + ", Optional[T] -> T | None, dataclasses -> frozen Python dataclasses",
         identity,
         f"Description: {' '.join(owner.description.split())}",
         role,

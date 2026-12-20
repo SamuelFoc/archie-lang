@@ -1,0 +1,18 @@
+{
+    "id": "money-formatter",
+    "name": "MoneyFormatter",
+    "description": "Show an amount of money as text.",
+    "methods": [
+        {
+            "name": "format",
+            "parameters": [
+                {
+                    "name": "cents",
+                    "type": "Integer"
+                }
+            ],
+            "returns": "String",
+            "description": "Return the amount as text."
+        }
+    ]
+}

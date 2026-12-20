@@ -16,6 +16,8 @@ features it exercises. Each example is a regular project directory plus an
 | [v0.0.7-checkout](v0.0.7-checkout) | Layer 7 | Interface, settings, composition (`bind`, `instance`) | OpenAI |
 | [v0.0.8-greetings](v0.0.8-greetings) | Layer 8 | Incremental builds: build twice → everything cached | Demo |
 | [v0.0.9-word-counter](v0.0.9-word-counter) | Layer 9 | Declarative tests on methods (press Test) | OpenAI |
+| [v0.0.10-text-analyzer](v0.0.10-text-analyzer) | Layer 10 | Structured data between components, `Optional[String]` | OpenAI |
+| [v0.1.0-expense-report](v0.1.0-expense-report) | Layer 11 (MVP) | Everything together: Optional factory, Map totals, an interface with a testing composition, tests on every method | OpenAI |
 
 ## Open an example in the IDE
 

@@ -39,6 +39,7 @@ from archie.core.models import Project
 from archie.core.models import Visibility
 from archie.core.types import ListOf
 from archie.core.types import MapOf
+from archie.core.types import OptionalOf
 from archie.core.types import display
 from archie.core.types import parse
 
@@ -87,6 +88,8 @@ def python_type(type_ref: str, names: dict[str, str], prefix: str = "") -> str:
             return f"list[{render(expr.item)}]"
         if isinstance(expr, MapOf):
             return f"dict[str, {render(expr.value)}]"
+        if isinstance(expr, OptionalOf):
+            return f"{render(expr.item)} | None"
         if expr.primitive:
             return PYTHON_TYPES[expr.name]
         return prefix + names[expr.name]
@@ -104,6 +107,8 @@ def python_literal(value, type_ref: str, dataclasses: list[Dataclass]) -> str:
         if isinstance(expr, MapOf):
             items = ", ".join(f"{k!r}: {render(x, expr.value)}" for k, x in v.items())
             return "{" + items + "}"
+        if isinstance(expr, OptionalOf):
+            return "None" if v is None else render(v, expr.item)
         if not expr.primitive:
             d = by_id[expr.name]
             args = ", ".join(
@@ -544,8 +549,19 @@ def render_component(
 
 # Runtime helpers of the entry point: JSON <-> Python values by declared type.
 _BOUNDARY = '''
+def optional_item(tp):
+    """T for an Optional annotation `T | None`, else None."""
+    args = typing.get_args(tp)
+    if typing.get_origin(tp) not in (list, dict) and type(None) in args:
+        (item,) = [a for a in args if a is not type(None)]
+        return item
+    return None
+
+
 def decode(tp, value):
     """JSON value -> Python value of the declared type (already validated)."""
+    if (item := optional_item(tp)) is not None:
+        return None if value is None else decode(item, value)
     if typing.get_origin(tp) is list:
         (item,) = typing.get_args(tp)
         return [decode(item, v) for v in value]
@@ -565,6 +581,8 @@ def conforms(tp, value):
     """Does a returned value match the declared Archie type?"""
     if tp is None:
         return value is None
+    if (item := optional_item(tp)) is not None:
+        return value is None or conforms(item, value)
     if typing.get_origin(tp) is list:
         (item,) = typing.get_args(tp)
         return isinstance(value, list) and all(conforms(item, v) for v in value)

@@ -9,11 +9,22 @@ import threading
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 from typing import Literal
 
 JobStatus = Literal["running", "succeeded", "failed"]
 MAX_JOBS = 100
+
+
+class BuildInProgressError(RuntimeError):
+    """Only one build of a project runs at a time."""
+
+    def __init__(self, project_id: str, job_id: str | None) -> None:
+        super().__init__(f"A build of {project_id} is already running.")
+        self.project_id = project_id
+        self.job_id = job_id  # None for a synchronous build.
 
 
 class Job:
@@ -51,6 +62,26 @@ class JobManager:
     def __init__(self) -> None:
         self._jobs: OrderedDict[str, Job] = OrderedDict()
         self._lock = threading.Lock()
+        self._building: dict[str, str | None] = {}  # project -> job id
+
+    def _claim(self, project_id: str, job_id: str | None) -> None:
+        with self._lock:
+            if project_id in self._building:
+                raise BuildInProgressError(project_id, self._building[project_id])
+            self._building[project_id] = job_id
+
+    def _release(self, project_id: str) -> None:
+        with self._lock:
+            self._building.pop(project_id, None)
+
+    @contextmanager
+    def exclusive(self, project_id: str) -> Iterator[None]:
+        """Hold the project's build slot for a synchronous build."""
+        self._claim(project_id, None)
+        try:
+            yield
+        finally:
+            self._release(project_id)
 
     def start(
         self,
@@ -59,6 +90,7 @@ class JobManager:
         work: Callable[[Job], tuple[JobStatus, Any]],
     ) -> Job:
         job = Job(project_id, provider)
+        self._claim(project_id, job.id)
         with self._lock:
             self._jobs[job.id] = job
             while len(self._jobs) > MAX_JOBS:
@@ -70,6 +102,7 @@ class JobManager:
             except Exception as exc:  # Never leave a job running forever.
                 job.emit("build_error", {"message": f"Internal error: {exc}"})
                 status, result = "failed", None
+            self._release(project_id)
             job.finish(status, result)
 
         threading.Thread(

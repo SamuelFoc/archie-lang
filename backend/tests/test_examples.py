@@ -65,7 +65,9 @@ LLM = [p for p in ALL if expected(p)["provider"] == "llm"]
     reason="Real LLM examples; set ARCHIE_LLM_SMOKE_TEST=1 and credentials.",
 )
 @pytest.mark.parametrize("example", LLM, ids=lambda p: p.name)
-def test_llm_example_runs(example: Path, tmp_path: Path, docker_runner):
+def test_llm_example_runs_and_passes_its_tests(
+    example: Path, tmp_path: Path, docker_runner
+):
     from archie.llm.openai_provider import OpenAIImplementationProvider
 
     provider = OpenAIImplementationProvider(
@@ -73,6 +75,20 @@ def test_llm_example_runs(example: Path, tmp_path: Path, docker_runner):
         api_key=os.environ["OPENAI_API_KEY"],
         reasoning_effort=os.environ.get("ARCHIE_OPENAI_REASONING_EFFORT") or None,
     )
-    src = write_build(tmp_path, ProjectStorage().load(example), provider)
+    from archie.compiler.builds import BuildStore
+    from archie.services.builds import build
+    from archie.services.testing import run_tests
+
+    project = ProjectStorage().load(example)
+    src = write_build(tmp_path, project, provider)
     for run in expected(example)["runs"]:
         assert docker_runner.run(src, run["arguments"]).value == run["result"]
+
+    # Declared tests pass too (with the testing composition, as the IDE does).
+    store = BuildStore(tmp_path / "builds")
+    composition = "testing" if "testing" in project.compositions else "default"
+    built = build("p", project, provider, store, composition=composition).build
+    assert built is not None
+    report = run_tests(project, built, store, docker_runner)
+    problems = [r for r in report.results if r.status in ("failed", "error")]
+    assert problems == [], problems

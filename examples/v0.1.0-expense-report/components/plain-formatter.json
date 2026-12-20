@@ -1,0 +1,32 @@
+{
+    "id": "plain-formatter",
+    "name": "PlainFormatter",
+    "description": "Show amounts as plain numbers of cents (for tests).",
+    "implements": [
+        "money-formatter"
+    ],
+    "dependencies": [],
+    "methods": [
+        {
+            "name": "format",
+            "parameters": [
+                {
+                    "name": "cents",
+                    "type": "Integer"
+                }
+            ],
+            "returns": "String",
+            "description": "Return the number of cents as a decimal string, e.g. 1250 becomes \"1250\".",
+            "tests": [
+                {
+                    "name": "plain",
+                    "arguments": {
+                        "cents": "1250"
+                    },
+                    "expected": "\"1250\"",
+                    "receiver": ""
+                }
+            ]
+        }
+    ]
+}

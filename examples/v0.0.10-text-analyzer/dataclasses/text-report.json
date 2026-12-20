@@ -1,0 +1,11 @@
+{
+    "id": "text-report",
+    "name": "TextReport",
+    "description": "Facts about a text.",
+    "fields": [
+        {"name": "words", "type": "Integer", "description": "Number of whitespace-separated words."},
+        {"name": "characters", "type": "Integer", "description": "Number of characters, including spaces and punctuation."},
+        {"name": "sentences", "type": "Integer", "description": "Number of sentences."},
+        {"name": "longestWord", "type": "Optional[String]", "description": "The longest word; None when the text has no words."}
+    ]
+}

@@ -193,7 +193,7 @@ def _state_problems(
     writes: set[str],
     callees: dict,
 ) -> list[str]:
-    from archie.core.types import is_list
+    from archie.core.types import is_collection
 
     problems: list[str] = []
     for node in ast.walk(tree):
@@ -215,7 +215,7 @@ def _state_problems(
             and isinstance(node.func, ast.Attribute)
             and node.func.attr in _MUTATORS
             and (field := _state_field(node.func.value, state_types)) is not None
-            and is_list(state_types[field])
+            and is_collection(state_types[field])
         ):
             problems.append(
                 f"self.{field}.{node.func.attr}() changes state in place; assign a "

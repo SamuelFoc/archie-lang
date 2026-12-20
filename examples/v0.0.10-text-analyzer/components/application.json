@@ -1,0 +1,20 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Analyze a text and describe the result.",
+    "dependencies": [
+        {"name": "analyzer", "target": "text-analyzer"},
+        {"name": "formatter", "target": "report-formatter"}
+    ],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [{"name": "text", "type": "String"}],
+            "returns": "String",
+            "description": "Analyze the supplied text with analyzer and return the report formatted by formatter.",
+            "tests": [
+                {"name": "greeting", "arguments": {"text": "\"Hello from Archie\""}, "expected": "\"Words: 3, characters: 17, sentences: 1, longest word: Archie\""}
+            ]
+        }
+    ]
+}

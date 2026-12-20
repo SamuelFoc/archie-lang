@@ -15,7 +15,7 @@ export function displayType(ref: string, dataclasses: Named[]): string {
 
 /**
  * Suggestions for type pickers: built-in types, the project's dataclasses
- * and List[...] of each. The stored value is the type reference (dataclasses
+ * and List[...], Map[String, ...] and Optional[...] of each. The stored value is the type reference (dataclasses
  * by ID); the label shows names. Validation stays in the backend.
  */
 export function typeOptions(
@@ -32,7 +32,11 @@ export function typeOptions(
     value: `Map[String, ${t.value}]`,
     label: `Map[String, ${t.label}]`,
   }));
-  return [...scalars, ...lists, ...maps];
+  const optionals = values.map((t) => ({
+    value: `Optional[${t.value}]`,
+    label: `Optional[${t.label}]`,
+  }));
+  return [...scalars, ...lists, ...maps, ...optionals];
 }
 
 /** Type text with coloured brackets, e.g. List[String], Map[String, Cart]. */

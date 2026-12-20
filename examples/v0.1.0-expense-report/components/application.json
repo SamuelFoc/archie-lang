@@ -1,0 +1,39 @@
+{
+    "id": "application",
+    "name": "Application",
+    "description": "Turn expense lines into a report.",
+    "implements": [],
+    "dependencies": [
+        {
+            "name": "analyzer",
+            "target": "expense-analyzer"
+        },
+        {
+            "name": "writer",
+            "target": "report-writer"
+        }
+    ],
+    "methods": [
+        {
+            "name": "run",
+            "parameters": [
+                {
+                    "name": "lines",
+                    "type": "List[String]"
+                }
+            ],
+            "returns": "String",
+            "description": "Summarize the supplied lines with analyzer and return the report written by writer.",
+            "tests": [
+                {
+                    "name": "one expense",
+                    "arguments": {
+                        "lines": "[\"a;1;x\"]"
+                    },
+                    "expected": "\"Total: 100\\na: 100\\nLargest: a 100 (x)\\nSkipped: 0\"",
+                    "receiver": ""
+                }
+            ]
+        }
+    ]
+}

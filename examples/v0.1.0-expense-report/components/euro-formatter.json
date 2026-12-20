@@ -1,0 +1,48 @@
+{
+    "id": "euro-formatter",
+    "name": "EuroFormatter",
+    "description": "Format amounts in euros.",
+    "implements": [
+        "money-formatter"
+    ],
+    "dependencies": [],
+    "methods": [
+        {
+            "name": "format",
+            "parameters": [
+                {
+                    "name": "cents",
+                    "type": "Integer"
+                }
+            ],
+            "returns": "String",
+            "description": "Return the amount in euros with exactly two decimals, a space and the euro sign, e.g. 1250 becomes \"12.50 €\" and 5 becomes \"0.05 €\".",
+            "tests": [
+                {
+                    "name": "euros",
+                    "arguments": {
+                        "cents": "1250"
+                    },
+                    "expected": "\"12.50 \\u20ac\"",
+                    "receiver": ""
+                },
+                {
+                    "name": "cents only",
+                    "arguments": {
+                        "cents": "5"
+                    },
+                    "expected": "\"0.05 \\u20ac\"",
+                    "receiver": ""
+                },
+                {
+                    "name": "zero",
+                    "arguments": {
+                        "cents": "0"
+                    },
+                    "expected": "\"0.00 \\u20ac\"",
+                    "receiver": ""
+                }
+            ]
+        }
+    ]
+}

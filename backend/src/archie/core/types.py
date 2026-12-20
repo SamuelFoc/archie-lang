@@ -6,6 +6,7 @@ A type reference is a string:
     money                                          a dataclass, by stable ID
     List[T]                                        a list of T
     Map[String, V]                                 string keys to V values
+    Optional[T]                                    a T or None (no value)
 
 Dataclasses are referenced by ID (like components), so renaming a dataclass
 never breaks references. Whitespace is not significant: `List[ money ]` is
@@ -19,6 +20,7 @@ PRIMITIVES = ("String", "Integer", "Float", "Boolean", "Void")
 _DATACLASS_ID = re.compile(r"^[a-z][a-z0-9]*([-_][a-z0-9]+)*$")
 _LIST = re.compile(r"^List\[(.+)\]$")
 _MAP = re.compile(r"^Map\[(.+)\]$")
+_OPTIONAL = re.compile(r"^Optional\[(.+)\]$")
 
 
 @dataclass(frozen=True)
@@ -44,7 +46,14 @@ class MapOf:
     value: "TypeExpr"
 
 
-TypeExpr = Named | ListOf | MapOf
+@dataclass(frozen=True)
+class OptionalOf:
+    """A value of the inner type or None (JSON null)."""
+
+    item: "TypeExpr"
+
+
+TypeExpr = Named | ListOf | MapOf | OptionalOf
 
 
 def _split_top_level(text: str) -> list[str]:
@@ -75,6 +84,13 @@ def parse(text: str) -> TypeExpr:
         if value == Named("Void"):
             raise ValueError("Map values cannot be Void")
         return MapOf(value)
+    if match := _OPTIONAL.fullmatch(compact):
+        item = parse(match[1])
+        if item == Named("Void"):
+            raise ValueError("Optional[Void] is not a valid type")
+        if isinstance(item, OptionalOf):
+            raise ValueError("Optional[Optional[...]] is not a valid type")
+        return OptionalOf(item)
     if match := _LIST.fullmatch(compact):
         item = parse(match[1])
         if item == Named("Void"):
@@ -84,7 +100,7 @@ def parse(text: str) -> TypeExpr:
         return Named(compact)
     raise ValueError(
         f"Invalid type {text!r}: use String, Integer, Float, Boolean, Void, "
-        "a dataclass ID, List[...] or Map[String, ...]"
+        "a dataclass ID, List[...], Map[String, ...] or Optional[...]"
     )
 
 
@@ -93,12 +109,14 @@ def format_type(expr: TypeExpr) -> str:
         return f"List[{format_type(expr.item)}]"
     if isinstance(expr, MapOf):
         return f"Map[String, {format_type(expr.value)}]"
+    if isinstance(expr, OptionalOf):
+        return f"Optional[{format_type(expr.item)}]"
     return expr.name
 
 
 def _innermost(expr: TypeExpr) -> Named:
     while not isinstance(expr, Named):
-        expr = expr.item if isinstance(expr, ListOf) else expr.value
+        expr = expr.value if isinstance(expr, MapOf) else expr.item
     return expr
 
 
@@ -112,9 +130,18 @@ def dataclass_ids(text: str) -> list[str]:
     return [] if inner.primitive else [inner.name]
 
 
-def is_list(text: str) -> bool:
-    """A collection (List or Map): breaks direct containment cycles."""
-    return isinstance(parse(text), ListOf | MapOf)
+def breaks_containment(text: str) -> bool:
+    """List, Map or Optional: a value need not contain another value of the
+    inner type, so these break direct containment cycles of dataclasses."""
+    return isinstance(parse(text), ListOf | MapOf | OptionalOf)
+
+
+def is_collection(text: str) -> bool:
+    """A List or Map, possibly Optional: values that have in-place mutators."""
+    expr = parse(text)
+    if isinstance(expr, OptionalOf):
+        expr = expr.item
+    return isinstance(expr, ListOf | MapOf)
 
 
 def display(text: str, names: dict[str, str]) -> str:
@@ -125,6 +152,8 @@ def display(text: str, names: dict[str, str]) -> str:
             return f"List[{show(expr.item)}]"
         if isinstance(expr, MapOf):
             return f"Map[String, {show(expr.value)}]"
+        if isinstance(expr, OptionalOf):
+            return f"Optional[{show(expr.item)}]"
         return expr.name if expr.primitive else names.get(expr.name, expr.name)
 
     return show(parse(text))

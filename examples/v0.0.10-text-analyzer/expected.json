@@ -1,0 +1,7 @@
+{
+    "provider": "llm",
+    "runs": [
+        {"arguments": {"text": "Hello from Archie"}, "result": "Words: 3, characters: 17, sentences: 1, longest word: Archie"},
+        {"arguments": {"text": ""}, "result": "Words: 0, characters: 0, sentences: 0, longest word: (none)"}
+    ]
+}

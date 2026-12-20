@@ -1,0 +1,42 @@
+# Optional: run Archie with Docker Compose (`docker compose up`), then open
+# http://localhost:5173. `./dev.sh` is the recommended way to start Archie.
+#
+# Security: the backend starts sandbox containers through the host's Docker
+# socket. Access to that socket is equivalent to root on the host, so run
+# this only on your own machine. Generated programs still run in the same
+# restricted sandbox as without Compose.
+#
+# The repository is mounted at the same absolute path as on the host,
+# because sandbox mounts are resolved by the host's Docker daemon.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    working_dir: ${PWD}/backend
+    command: >
+      sh -c "uv sync --quiet &&
+             uv run uvicorn archie.api.app:create_app --factory --host 0.0.0.0 --port 8000"
+    volumes:
+      - ${PWD}:${PWD}
+      - /var/run/docker.sock:/var/run/docker.sock
+      - backend-venv:/opt/venv
+    ports:
+      - "127.0.0.1:${ARCHIE_BACKEND_PORT:-8000}:8000"
+  frontend:
+    image: node:22-slim
+    working_dir: ${PWD}/frontend
+    command: sh -c "npm ci --no-audit --no-fund && npx vite --host 0.0.0.0 --port 5173 --strictPort"
+    environment:
+      ARCHIE_BACKEND_URL: http://backend:8000
+    volumes:
+      - ${PWD}:${PWD}
+      # Native modules of the host's node_modules do not run in Linux.
+      - frontend-node-modules:${PWD}/frontend/node_modules
+    ports:
+      - "127.0.0.1:${ARCHIE_FRONTEND_PORT:-5173}:5173"
+    depends_on:
+      - backend
+volumes:
+  backend-venv:
+  frontend-node-modules:

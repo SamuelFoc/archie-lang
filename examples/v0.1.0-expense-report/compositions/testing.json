@@ -1,0 +1,9 @@
+{
+    "instances": [],
+    "bindings": [
+        {
+            "type": "money-formatter",
+            "target": "plain-formatter"
+        }
+    ]
+}

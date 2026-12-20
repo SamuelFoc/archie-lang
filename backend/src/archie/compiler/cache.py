@@ -26,7 +26,7 @@ from archie.compiler.provider import ImplementationRequest
 
 # Bump when generated structure or checks change in a way that should
 # invalidate every cached implementation.
-COMPILER_VERSION = "0.0.8"
+COMPILER_VERSION = "0.1.0"
 
 
 def cache_key(request: ImplementationRequest, provider: ImplementationProvider) -> str:

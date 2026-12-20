@@ -67,5 +67,6 @@ describe("Tests", () => {
     });
     expect(emptyLiteral("List[money]")).toBe("[]");
     expect(emptyLiteral("money")).toBe("");
+    expect(emptyLiteral("Optional[String]")).toBe("None");
   });
 });

@@ -17,8 +17,8 @@ from archie.core.models import Method
 from archie.core.models import Project
 from archie.core.models import Visibility
 from archie.core.types import PRIMITIVES
+from archie.core.types import breaks_containment
 from archie.core.types import dataclass_ids
-from archie.core.types import is_list
 
 
 def validate_project(
@@ -196,10 +196,11 @@ def _validate_dataclasses(project: Project, error) -> None:
                     method=m.name,
                 )
         for c in d.factories:
-            if c.returns != d.id:
+            if c.returns not in (d.id, f"Optional[{d.id}]"):
                 error(
                     "factory_return",
-                    f"Factory {d.name}.{c.name} must return {d.name}.",
+                    f"Factory {d.name}.{c.name} must return {d.name} or "
+                    f"Optional[{d.name}].",
                     component_id=d.id,
                     method=c.name,
                 )
@@ -207,7 +208,11 @@ def _validate_dataclasses(project: Project, error) -> None:
     # A dataclass may not contain itself through direct (non-list) fields:
     # such a value could never be constructed.
     direct = {
-        d.id: [f.type for f in d.fields if not is_list(f.type) and f.type in known]
+        d.id: [
+            f.type
+            for f in d.fields
+            if not breaks_containment(f.type) and f.type in known
+        ]
         for d in project.dataclasses
     }
     reported: set[frozenset[str]] = set()
@@ -222,7 +227,7 @@ def _validate_dataclasses(project: Project, error) -> None:
                         "recursive_dataclass",
                         "Dataclass contains itself: "
                         + " → ".join(known[i].name for i in cycle)
-                        + ". Use a List field instead.",
+                        + ". Use an Optional or List field instead.",
                         component_id=cycle[0],
                     )
             else:

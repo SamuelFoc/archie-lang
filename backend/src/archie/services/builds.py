@@ -19,6 +19,7 @@ from archie.core.models import Project
 from archie.core.storage import source_hash
 from archie.core.types import ListOf
 from archie.core.types import MapOf
+from archie.core.types import OptionalOf
 from archie.core.types import display
 from archie.core.types import format_type
 from archie.core.types import parse
@@ -100,6 +101,7 @@ def build(
     entry = next(m for m in root.methods if m.name == project.entry_method)
     created = store.create(
         result.files,
+        source=project.model_dump_json(indent=2) + "\n",
         project_id=project_id,
         project_name=project.name,
         provider=provider.name,
@@ -141,9 +143,13 @@ def _convert(value: Any, type_ref: str, shapes: dict[str, DataclassShape]) -> An
 
     Floats accept whole JSON numbers (JSON cannot distinguish 3 from 3.0);
     booleans are never numbers. Dataclasses are JSON objects with exactly
-    their fields; lists are arrays.
+    their fields; lists are arrays; Optional accepts null.
     """
     expr = parse(type_ref)
+    if isinstance(expr, OptionalOf):
+        return (
+            None if value is None else _convert(value, format_type(expr.item), shapes)
+        )
     if isinstance(expr, ListOf):
         if not isinstance(value, list):
             raise TypeError
@@ -205,4 +211,5 @@ def run(
     checked = check_arguments(
         manifest.entry_parameters, arguments, manifest.dataclasses
     )
+    store.verify(build_)
     return runner.run(store.source_dir(build_.manifest.id), checked)

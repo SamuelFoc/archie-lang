@@ -13,21 +13,36 @@ import { displayType } from "./typeOptions";
 import type { ConsoleState, MethodProgress } from "./buildConsole";
 import { emptyConsole } from "./buildConsole";
 
+export type RunTab = "run" | "tests" | "problems";
+
 export type BuildStatus =
   | { kind: "idle" }
   | { kind: "building" }
   | { kind: "validated"; valid: boolean; diagnostics: Diagnostic[] }
   | { kind: "built"; success: boolean; diagnostics: Diagnostic[] };
 
-type InputValue = string | boolean;
+/** Form value of an argument; null is None (JSON null) for Optional types. */
+type InputValue = string | boolean | null;
 
 const SCALARS = ["String", "Integer", "Float", "Boolean"];
 
-/** Dataclass and List parameters are edited as JSON. */
-const isStructured = (type: string) => !SCALARS.includes(type);
+/** T of Optional[T], or undefined. */
+const optionalItem = (type: string) => /^Optional\[(.+)\]$/.exec(type)?.[1];
 
-/** An example JSON value of a type, used to pre-fill structured inputs. */
+/** The type edited by the form: Optional[scalar] is edited as the scalar. */
+const formType = (type: string) => {
+  const item = optionalItem(type);
+  return item && SCALARS.includes(item) ? item : type;
+};
+
+/** Dataclass, List, Map and Optional[structured] parameters are edited as JSON. */
+const isStructured = (type: string) => !SCALARS.includes(formType(type));
+
+/** An example JSON value of a type, used to pre-fill structured inputs.
+ * Optional values inside the template are null. */
 function template(type: string, shapes: DataclassShape[], depth = 0): unknown {
+  const optional = optionalItem(type);
+  if (optional) return depth > 0 ? null : template(optional, shapes, depth);
   const list = /^List\[(.+)\]$/.exec(type);
   if (list?.[1]) return depth > 4 ? [] : [template(list[1], shapes, depth + 1)];
   if (type === "Integer") return 0;
@@ -43,7 +58,9 @@ function initialInputs(parameters: Parameter[], shapes: DataclassShape[]): Recor
   return Object.fromEntries(
     parameters.map((p) => [
       p.name,
-      p.type === "Boolean"
+      optionalItem(p.type) && !isStructured(p.type)
+        ? null
+        : p.type === "Boolean"
         ? false
         : isStructured(p.type)
           ? JSON.stringify(template(p.type, shapes), null, 2)
@@ -54,8 +71,14 @@ function initialInputs(parameters: Parameter[], shapes: DataclassShape[]): Recor
 
 // Form text → JSON value. Values that do not parse (numbers, JSON) are sent
 // as text so the backend, which owns type checking, reports the problem.
+/** The form value of a parameter; "" before the inputs are initialized. */
+const inputValue = (inputs: Record<string, InputValue>, name: string): InputValue => {
+  const value = inputs[name];
+  return value === undefined ? "" : value;
+};
+
 function toArgument(parameter: Parameter, value: InputValue): unknown {
-  if (typeof value === "boolean") return value;
+  if (value === null || typeof value === "boolean") return value;
   if (isStructured(parameter.type)) {
     try {
       return JSON.parse(value) as unknown;
@@ -63,7 +86,8 @@ function toArgument(parameter: Parameter, value: InputValue): unknown {
       return value;
     }
   }
-  if (parameter.type === "Integer" || parameter.type === "Float") {
+  const type = formType(parameter.type);
+  if (type === "Integer" || type === "Float") {
     const trimmed = value.trim();
     const number = Number(trimmed);
     return trimmed !== "" && Number.isFinite(number) ? number : value;
@@ -71,21 +95,84 @@ function toArgument(parameter: Parameter, value: InputValue): unknown {
   return value;
 }
 
-function DiagnosticList({ diagnostics }: { diagnostics: Diagnostic[] }) {
+/** Diagnostics; those about an item open it when clicked. */
+export function DiagnosticList({
+  diagnostics,
+  onOpen,
+}: {
+  diagnostics: Diagnostic[];
+  onOpen?: ((diagnostic: Diagnostic) => void) | undefined;
+}) {
   if (diagnostics.length === 0) return null;
   return (
     <ul className="diagnostics">
-      {diagnostics.map((d, i) => (
-        <li key={i} className={d.severity}>
-          <span className="severity">{d.severity}</span> {d.message}{" "}
-          <code className="muted">{d.code}</code>
-        </li>
-      ))}
+      {diagnostics.map((d, i) => {
+        const content = (
+          <>
+            <span className="severity">{d.severity}</span> {d.message}{" "}
+            <code className="muted">{d.code}</code>
+          </>
+        );
+        return (
+          <li key={i} className={d.severity}>
+            {onOpen && d.component_id ? (
+              <button
+                type="button"
+                className="diagnostic-link"
+                title="Open"
+                onClick={() => onOpen(d)}
+              >
+                {content}
+              </button>
+            ) : (
+              content
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function StatusSummary({ status }: { status: BuildStatus }) {
+function problemCount(diagnostics: Diagnostic[]): string {
+  const errors = diagnostics.filter((d) => d.severity === "error").length;
+  const warnings = diagnostics.length - errors;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return [errors && plural(errors, "error"), warnings && plural(warnings, "warning")]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Copy text to the clipboard (no-op where the browser forbids it). */
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="link copy-button"
+      aria-label={label}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+    >
+      {copied ? "copied" : "copy"}
+    </button>
+  );
+}
+
+function StatusSummary({
+  status,
+  onOpenDiagnostic,
+  onShowProblems,
+}: {
+  status: BuildStatus;
+  onOpenDiagnostic?: ((diagnostic: Diagnostic) => void) | undefined;
+  /** If set, diagnostics are listed in the Problems tab, not here. */
+  onShowProblems?: (() => void) | undefined;
+}) {
   if (status.kind === "idle") {
     return <p className="muted">Validate or build the saved project.</p>;
   }
@@ -106,7 +193,15 @@ function StatusSummary({ status }: { status: BuildStatus }) {
       <p className={ok ? "result-ok" : "result-error"} role="status">
         {label}
       </p>
-      <DiagnosticList diagnostics={status.diagnostics} />
+      {onShowProblems ? (
+        status.diagnostics.length > 0 && (
+          <button type="button" className="link" onClick={onShowProblems}>
+            {problemCount(status.diagnostics)} · show problems
+          </button>
+        )
+      ) : (
+        <DiagnosticList diagnostics={status.diagnostics} onOpen={onOpenDiagnostic} />
+      )}
     </>
   );
 }
@@ -119,7 +214,13 @@ const STATUS_LABEL: Record<MethodProgress["status"], string> = {
   failed: "failed",
 };
 
-function BuildConsole({ state }: { state: ConsoleState }) {
+function BuildConsole({
+  state,
+  onOpenMethod,
+}: {
+  state: ConsoleState;
+  onOpenMethod?: ((owner: string) => void) | undefined;
+}) {
   if (!state.provider) return null;
   const count = (s: MethodProgress["status"]) =>
     state.methods.filter((m) => m.status === s).length;
@@ -150,9 +251,17 @@ function BuildConsole({ state }: { state: ConsoleState }) {
         {state.methods.map((m) => (
           <li key={`${m.component}.${m.method}`} className={m.status}>
             <div className="method-line">
-              <code>
-                {m.component}.{m.method}
-              </code>
+              {onOpenMethod && m.status === "failed" ? (
+                <button type="button" className="link" onClick={() => onOpenMethod(m.component)}>
+                  <code>
+                    {m.component}.{m.method}
+                  </code>
+                </button>
+              ) : (
+                <code>
+                  {m.component}.{m.method}
+                </code>
+              )}
               <span className="method-status">
                 {STATUS_LABEL[m.status]}
                 {m.attempts > 1 ? ` (attempt ${m.attempts})` : ""}
@@ -163,7 +272,11 @@ function BuildConsole({ state }: { state: ConsoleState }) {
                 Attempt {i + 1} rejected: {problems.join(" ")}
               </div>
             ))}
-            {m.reason && <div className="reason">{m.reason}</div>}
+            {m.reason && (
+              <div className="reason">
+                {m.reason} <CopyButton text={m.reason} label={`Copy error of ${m.component}.${m.method}`} />
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -182,11 +295,18 @@ export function BuildOutput({
   status,
   open = true,
   onToggle,
+  onOpenDiagnostic,
+  onOpenMethod,
+  onShowProblems,
 }: {
   buildConsole?: ConsoleState;
   status: BuildStatus;
   open?: boolean;
   onToggle?: () => void;
+  onOpenDiagnostic?: (diagnostic: Diagnostic) => void;
+  /** Opens a component or dataclass by name (failed methods). */
+  onOpenMethod?: (owner: string) => void;
+  onShowProblems?: () => void;
 }) {
   return (
     <section className="build-output" aria-label="Build output">
@@ -204,8 +324,12 @@ export function BuildOutput({
       </div>
       {open && (
         <>
-          <BuildConsole state={buildConsole} />
-          <StatusSummary status={status} />
+          <BuildConsole state={buildConsole} onOpenMethod={onOpenMethod} />
+          <StatusSummary
+            status={status}
+            onOpenDiagnostic={onOpenDiagnostic}
+            onShowProblems={onShowProblems}
+          />
         </>
       )}
     </section>
@@ -223,9 +347,14 @@ interface BuildPanelProps {
   running: boolean;
   onRun: (args: Record<string, unknown>) => void;
   onClose?: () => void;
-  /** Layer 9: Run / Tests tabs and the last test report. */
-  tab?: "run" | "tests";
-  onTab?: (tab: "run" | "tests") => void;
+  /** Layer 9: Run / Tests tabs and the last test report; Layer 11: Problems. */
+  tab?: RunTab;
+  onTab?: (tab: RunTab) => void;
+  /** Diagnostics of the last validation or build. */
+  problems?: Diagnostic[];
+  onOpenDiagnostic?: (diagnostic: Diagnostic) => void;
+  /** Items changed since this build (from its stored source), if known. */
+  changedSinceBuild?: number | null;
   testReport?: TestReport | null;
   onOpenTest?: (ownerId: string) => void;
 }
@@ -244,6 +373,9 @@ export function BuildPanel({
   onTab,
   testReport = null,
   onOpenTest,
+  problems = [],
+  onOpenDiagnostic,
+  changedSinceBuild = null,
 }: BuildPanelProps) {
   const manifest = build?.manifest ?? null;
   const show = (type: string) => displayType(type, manifest?.dataclasses ?? []);
@@ -266,7 +398,7 @@ export function BuildPanel({
       Object.fromEntries(
         Object.entries(fresh).map(([name, value]) => [
           name,
-          kept.has(name) && name in current ? (current[name] ?? value) : value,
+          kept.has(name) && current[name] !== undefined ? current[name] : value,
         ]),
       ),
     );
@@ -275,7 +407,7 @@ export function BuildPanel({
   const run = () =>
     onRun(
       Object.fromEntries(
-        parameters.map((p) => [p.name, toArgument(p, inputs[p.name] ?? "")]),
+        parameters.map((p) => [p.name, toArgument(p, inputValue(inputs, p.name))]),
       ),
     );
 
@@ -303,6 +435,17 @@ export function BuildPanel({
               Tests
               {testReport ? ` ${testReport.summary.passed}/${testReport.summary.total}` : ""}
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "problems"}
+              className={tab === "problems" ? "active" : ""}
+              onClick={() => onTab("problems")}
+            >
+              Problems
+              {problems.length > 0 && " "}
+              {problems.length > 0 && <span className="tab-count">{problems.length}</span>}
+            </button>
           </div>
         ) : (
           <h3>Run</h3>
@@ -323,7 +466,9 @@ export function BuildPanel({
           >
             {history.map((b, i) => (
               <option key={b.id} value={b.id}>
-                {b.id.slice(0, 8)} · {new Date(b.created_at).toLocaleTimeString()}
+                {new Date(b.created_at).toLocaleString()} · {b.provider} · {b.statistics.generated}{" "}
+                generated, {b.statistics.cached} cached · {b.id.slice(0, 8)}
+                {b.composition !== "default" ? ` · ${b.composition}` : ""}
                 {i === 0 ? " (latest)" : ""}
               </option>
             ))}
@@ -337,7 +482,9 @@ export function BuildPanel({
         )}
         {manifest && stale && (
           <span className="badge stale" title="The source changed since this build. Build again to include the changes.">
-            out of date
+            {changedSinceBuild
+              ? `${changedSinceBuild} item${changedSinceBuild === 1 ? "" : "s"} changed since this build`
+              : "out of date"}
           </span>
         )}
         {manifest && (
@@ -359,7 +506,15 @@ export function BuildPanel({
           </button>
         )}
       </header>
-      {tab === "tests" ? (
+      {tab === "problems" ? (
+        <div className="problems" aria-label="Problems">
+          {problems.length === 0 ? (
+            <p className="muted run-empty">No problems in the last validation or build.</p>
+          ) : (
+            <DiagnosticList diagnostics={problems} onOpen={onOpenDiagnostic} />
+          )}
+        </div>
+      ) : tab === "tests" ? (
         <TestReportView report={testReport} onOpen={onOpenTest} />
       ) : !build || !manifest ? (
         <p className="muted run-empty">Build the project to run it.</p>
@@ -380,20 +535,45 @@ export function BuildPanel({
                     value={String(inputs[p.name] ?? "")}
                     onChange={(e) => setInputs({ ...inputs, [p.name]: e.target.value })}
                   />
-                ) : p.type === "Boolean" ? (
-                  <input
-                    type="checkbox"
-                    aria-label={`Argument ${p.name}`}
-                    checked={inputs[p.name] === true}
-                    onChange={(e) => setInputs({ ...inputs, [p.name]: e.target.checked })}
-                  />
                 ) : (
-                  <input
-                    aria-label={`Argument ${p.name}`}
-                    inputMode={p.type === "String" ? "text" : "decimal"}
-                    value={String(inputs[p.name] ?? "")}
-                    onChange={(e) => setInputs({ ...inputs, [p.name]: e.target.value })}
-                  />
+                  <span className="scalar-input">
+                    {formType(p.type) === "Boolean" ? (
+                      <input
+                        type="checkbox"
+                        aria-label={`Argument ${p.name}`}
+                        checked={inputs[p.name] === true}
+                        onChange={(e) => setInputs({ ...inputs, [p.name]: e.target.checked })}
+                      />
+                    ) : (
+                      <input
+                        aria-label={`Argument ${p.name}`}
+                        inputMode={formType(p.type) === "String" ? "text" : "decimal"}
+                        placeholder={inputs[p.name] === null ? "None" : undefined}
+                        value={typeof inputs[p.name] === "string" ? String(inputs[p.name]) : ""}
+                        onChange={(e) => setInputs({ ...inputs, [p.name]: e.target.value })}
+                      />
+                    )}
+                    {optionalItem(p.type) && (
+                      <span className="none-toggle">
+                        <input
+                          type="checkbox"
+                          aria-label={`${p.name} is None`}
+                          checked={inputs[p.name] === null}
+                          onChange={(e) =>
+                            setInputs({
+                              ...inputs,
+                              [p.name]: e.target.checked
+                                ? null
+                                : formType(p.type) === "Boolean"
+                                  ? false
+                                  : "",
+                            })
+                          }
+                        />
+                        None
+                      </span>
+                    )}
+                  </span>
                 )}
               </label>
             ))}
